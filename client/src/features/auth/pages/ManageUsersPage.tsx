@@ -91,9 +91,13 @@ export default function ManageUsersPage() {
   };
 
   useEffect(() => {
-    fetchUsers();
-    fetchSchools();
-  }, []);
+    if (isAuthorized) {
+      fetchUsers();
+      fetchSchools();
+    } else {
+      setIsLoading(false);
+    }
+  }, [isAuthorized]);
 
   const handleOpenAddModal = () => {
     setModalType('add');

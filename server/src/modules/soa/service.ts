@@ -57,7 +57,7 @@ export class SOAService {
       feeRoyaltyStatement: {
         feesReceivable: receivable,
         feesCollected: collected,
-        feesDue: receivable - collected,
+        feesDue: Math.max(0, receivable - collected),
         royaltyDue: 0,
       },
       statementSummary,

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 
 import api from '@/api/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,7 +13,12 @@ import { showToast } from '@/lib/toast';
 
 export default function EnquiryFollowUpPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { id } = useParams<{ id: string }>();
+  const isOnlineEnquiry =
+    location.pathname.includes('online-follow-up') || searchParams.get('type') === 'online';
+  const pageTitle = isOnlineEnquiry ? 'Online Enquiry Follow-up' : 'Walk-in Enquiry Follow-up';
   const [activeTab, setActiveTab] = useState<'history' | 'new'>('history');
   
   const [enquiry, setEnquiry] = useState<any>(null);
@@ -77,7 +82,7 @@ export default function EnquiryFollowUpPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-12 pt-4">
-      <h1 className="text-[22px] font-normal text-slate-800 mb-6">Online Enquiry Follow-Up</h1>
+      <h1 className="text-[22px] font-normal text-slate-800 mb-6">{pageTitle}</h1>
 
       <Card className="border-slate-200 shadow-sm rounded-sm bg-[#f9f9f9]">
         <CardContent className="p-6">

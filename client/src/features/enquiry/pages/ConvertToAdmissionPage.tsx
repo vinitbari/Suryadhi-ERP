@@ -20,7 +20,9 @@ export default function ConvertToAdmissionPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [showFeesModal, setShowFeesModal] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [createdAdmissionId, setCreatedAdmissionId] = useState<string>('');
+  const [createdUin, setCreatedUin] = useState<string>('');
 
   const [programs, setPrograms] = useState<any[]>([]);
   const [academicYears, setAcademicYears] = useState<any[]>([]);
@@ -181,8 +183,32 @@ export default function ConvertToAdmissionPage() {
     setStep('admission_form');
   };
 
-  const handleConfirm = async (e: React.FormEvent) => {
+  const selectedProgramName = useMemo(() => {
+    const found = programs.find((p) => p.id === form.programId);
+    return found?.name || 'Nursery';
+  }, [programs, form.programId]);
+
+  const applicableFee = useMemo(() => {
+    const prog = selectedProgramName.toLowerCase();
+    if (prog.includes('play')) {
+      return { term1: 20350, term2: 7500, total: 27850, program: selectedProgramName };
+    }
+    if (prog.includes('junior') || prog.includes('jr')) {
+      return { term1: 26000, term2: 9500, total: 35500, program: selectedProgramName };
+    }
+    if (prog.includes('senior') || prog.includes('sr')) {
+      return { term1: 28000, term2: 10500, total: 38500, program: selectedProgramName };
+    }
+    return { term1: 22500, term2: 8500, total: 31000, program: selectedProgramName };
+  }, [selectedProgramName]);
+
+  const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!id) return;
+    setShowFeesModal(true);
+  };
+
+  const handleSaveAdmission = async () => {
     if (!id) return;
     setIsSubmitting(true);
 
@@ -223,14 +249,17 @@ export default function ConvertToAdmissionPage() {
         admissionDate: form.admissionDate
       };
 
-      // Since enquiry conversion essentially creates an admission
+      // Convert enquiry to admission (creates student, admission, and invoice from Approved Fee Card)
       const res = await api.post('/admissions', payload);
       const newId = res.data?.data?.id || res.data?.id || '';
+      const newUin = res.data?.data?.student?.uin || '';
       setCreatedAdmissionId(newId);
-      setShowFeesModal(true);
-      showToast('Admission created successfully!', 'success');
+      setCreatedUin(newUin);
+      setShowFeesModal(false);
+      setShowSuccessModal(true);
+      showToast('Admission confirmed successfully!', 'success');
     } catch (err: any) {
-      showToast(err.response?.data?.error || 'Failed to convert enquiry to admission', 'error');
+      showToast(err.response?.data?.message || err.response?.data?.error || 'Failed to convert enquiry to admission', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -505,25 +534,97 @@ export default function ConvertToAdmissionPage() {
         </div>
       </form>
 
-      {/* Admission Fees Confirmation Fee Detail Modal */}
+      {/* Admission Confirmation Fee Detail Modal (before saving) */}
       {showFeesModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-300 rounded-md shadow-2xl max-w-md w-full p-6 space-y-5 animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center gap-3 text-blue-600">
+              <Banknote className="h-8 w-8 text-blue-600 shrink-0" />
+              <div>
+                <h3 className="font-bold text-lg text-slate-800">Admission Confirmation</h3>
+                <p className="text-xs text-slate-500">Review applicable Fee Card amount before saving</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded p-4 text-sm space-y-2.5 text-slate-700">
+              <div className="flex justify-between text-xs">
+                <span className="text-slate-500">Student Name:</span>
+                <strong className="text-slate-900">{form.studentFirstName} {form.studentLastName}</strong>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-slate-500">Program:</span>
+                <strong className="text-slate-900">{applicableFee.program}</strong>
+              </div>
+              <div className="border-t border-slate-200 pt-2 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Installment 1 (Term 1):</span>
+                  <span className="font-mono font-medium">₹{applicableFee.term1.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Installment 2 (Term 2):</span>
+                  <span className="font-mono font-medium">₹{applicableFee.term2.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-slate-200 font-bold text-sm text-emerald-700">
+                  <span>Total Applicable Admission Fee:</span>
+                  <span className="font-mono">₹{applicableFee.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button
+                variant="outline"
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setShowFeesModal(false)}
+                className="text-xs h-8 px-5 border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleSaveAdmission}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 px-5 font-semibold gap-1.5 shadow-sm"
+              >
+                <Banknote className="h-4 w-4" /> {isSubmitting ? 'Saving...' : 'Save'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Successful Admission Confirmation Popup (after saving) */}
+      {showSuccessModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-300 rounded-md shadow-2xl max-w-md w-full p-6 space-y-5 animate-in fade-in-50 zoom-in-95 duration-200">
             <div className="flex items-center gap-3 text-emerald-600">
               <CheckCircle className="h-8 w-8 text-emerald-500 shrink-0" />
               <div>
-                <h3 className="font-bold text-lg text-slate-800">Admission Fees Confirmation Fee Detail</h3>
-                <p className="text-xs text-slate-500">Student registration completed</p>
+                <h3 className="font-bold text-lg text-slate-800">Admission Confirmed Successfully!</h3>
+                <p className="text-xs text-slate-500">Student has been admitted with Approved Fee Card</p>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded p-4 text-sm space-y-2 text-slate-700">
-              <p>
-                Student <strong className="text-slate-900">{form.studentFirstName} {form.studentLastName}</strong> has been successfully converted to admission!
-              </p>
-              <p className="text-xs text-slate-500">
-                Would you like to collect and save the admission fee detail right now?
-              </p>
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded p-4 text-xs space-y-2 text-slate-700">
+              <div className="flex justify-between">
+                <span className="text-slate-600">Student:</span>
+                <strong className="text-slate-900">{form.studentFirstName} {form.studentLastName}</strong>
+              </div>
+              {createdUin && (
+                <div className="flex justify-between">
+                  <span className="text-slate-600">UIN:</span>
+                  <strong className="font-mono text-blue-700">{createdUin}</strong>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-slate-600">Program:</span>
+                <strong className="text-slate-900">{applicableFee.program}</strong>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-emerald-200 font-bold text-emerald-800">
+                <span>Approved Fee Card Total:</span>
+                <span className="font-mono">₹{applicableFee.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -531,26 +632,26 @@ export default function ConvertToAdmissionPage() {
                 variant="outline"
                 type="button"
                 onClick={() => {
-                  setShowFeesModal(false);
+                  setShowSuccessModal(false);
                   navigate('/admission');
                 }}
-                className="text-xs h-8 px-5 border-slate-300 text-slate-700 hover:bg-slate-100"
+                className="text-xs h-8 px-4 border-slate-300 text-slate-700 hover:bg-slate-100"
               >
-                Cancel
+                Go to Admissions
               </Button>
               <Button
                 type="button"
                 onClick={() => {
-                  setShowFeesModal(false);
+                  setShowSuccessModal(false);
                   if (createdAdmissionId) {
-                    navigate(`/admissions/${createdAdmissionId}/receipt`);
+                    navigate(`/admissions/${createdAdmissionId}/receipt?tab=new`);
                   } else {
-                    navigate(`/fees/add-receipt`);
+                    navigate('/fees/add-receipt');
                   }
                 }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 px-5 font-semibold gap-1.5 shadow-sm"
+                className="bg-[#0056b3] hover:bg-[#004494] text-white text-xs h-8 px-4 font-semibold gap-1.5 shadow-sm"
               >
-                <Banknote className="h-4 w-4" /> Save
+                <ArrowRight className="h-4 w-4" /> Generate Receipt
               </Button>
             </div>
           </div>

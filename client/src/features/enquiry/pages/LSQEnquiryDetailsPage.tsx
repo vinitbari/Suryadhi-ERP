@@ -6,7 +6,7 @@ import api from '@/api/client';
 import DataTable from '@/components/shared/DataTable';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Banknote, UserCheck, Download, RefreshCw } from 'lucide-react';
+import { Banknote, UserCheck, Download, RefreshCw, MessageCircle } from 'lucide-react';
 import { apiDownload } from '@/lib/downloadUtils';
 
 interface EnquiryData {
@@ -164,6 +164,16 @@ export default function LSQEnquiryDetailsPage() {
                 title="Advance Receipt"
               >
                 <Banknote className="h-3 w-3 mr-1" /> Advance Receipt
+              </Button>
+            </Link>
+            <Link to={`/enquiry/${id}/online-follow-up`}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-[11px] text-amber-700 hover:text-amber-800 border-amber-200 hover:bg-amber-50"
+                title="Online Enquiry Follow-up"
+              >
+                <MessageCircle className="h-3 w-3 mr-1" /> Follow-up
               </Button>
             </Link>
             <Link to={`/enquiry/${id}/convert`}>

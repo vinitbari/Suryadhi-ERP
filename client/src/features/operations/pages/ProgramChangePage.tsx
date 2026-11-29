@@ -15,7 +15,7 @@ export default function ProgramChangePage() {
   const [studentData, setStudentData] = useState<any>(null);
   const [programs, setPrograms] = useState<any[]>([]);
   const [newProgramId, setNewProgramId] = useState('');
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [isUnlocked, setIsUnlocked] = useState(true);
   const [welcomeKitUsed, setWelcomeKitUsed] = useState('no');
 
   const [isLoadingStudent, setIsLoadingStudent] = useState(false);
@@ -171,9 +171,9 @@ export default function ProgramChangePage() {
             <div className="flex items-center">
               <label className="w-[35%] text-[13px] text-[#333] text-right pr-4">New Program</label>
               <div className="w-[65%]">
-                <Select value={newProgramId} onValueChange={setNewProgramId} disabled={!studentData || !isUnlocked}>
-                  <SelectTrigger className={`h-8 rounded-sm border-[#ccc] text-[13px] w-full ${!isUnlocked ? 'bg-[#eee] cursor-not-allowed text-gray-500' : 'bg-white'}`}>
-                    <SelectValue placeholder={isUnlocked ? "Select New Program" : "Locked (Select Yes to Unlock)"} />
+                <Select value={newProgramId} onValueChange={setNewProgramId} disabled={!studentData}>
+                  <SelectTrigger className="h-8 rounded-sm border-[#ccc] text-[13px] w-full bg-white">
+                    <SelectValue placeholder="Select New Program" />
                   </SelectTrigger>
                   <SelectContent>
                     {programs.filter(p => p.id !== studentData?.programId).map(p => (
@@ -200,8 +200,8 @@ export default function ProgramChangePage() {
                 Welcome kit used by student?
               </label>
               <div className="w-[65%]">
-                <Select value={welcomeKitUsed} onValueChange={setWelcomeKitUsed} disabled={!studentData || !isUnlocked}>
-                  <SelectTrigger className={`h-8 rounded-sm border-[#ccc] text-[13px] w-full ${!isUnlocked ? 'bg-[#eee] cursor-not-allowed text-gray-500' : 'bg-white'}`}>
+                <Select value={welcomeKitUsed} onValueChange={setWelcomeKitUsed} disabled={!studentData}>
+                  <SelectTrigger className="h-8 rounded-sm border-[#ccc] text-[13px] w-full bg-white">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
                   <SelectContent>
@@ -218,7 +218,7 @@ export default function ProgramChangePage() {
           <div className="mt-8 flex gap-2 pl-[17.5%]">
             <Button
               onClick={handleUpdate}
-              disabled={!studentData || !isUnlocked || !newProgramId || isUpdating}
+              disabled={!studentData || !newProgramId || isUpdating}
               className="bg-[#0056b3] hover:bg-[#004494] text-white rounded-[3px] h-8 px-4 text-[13px] font-normal shadow-sm"
             >
               {isUpdating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}

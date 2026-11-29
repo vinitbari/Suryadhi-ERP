@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../../config/database';
-import { authenticate, schoolScope } from '../../middleware';
+import { authenticate, authorize, schoolScope } from '../../middleware';
 
 const router = Router();
 router.use(authenticate);
@@ -46,7 +46,7 @@ router.get('/list', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // POST /api/quit/:admissionId - Quit an admission
-router.post('/:admissionId', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:admissionId', authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const admissionId = req.params.admissionId as string;
     const { reason, quitDate, isDuplicate } = req.body;

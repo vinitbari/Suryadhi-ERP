@@ -17,10 +17,24 @@ interface UIStore {
   setActiveBrandId: (brandId: string) => void;
 }
 
+const applyThemeToDocument = (theme: 'light' | 'dark' | 'system') => {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (theme === 'system') {
+    const sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.classList.toggle('dark', sys);
+  } else {
+    root.classList.toggle('dark', theme === 'dark');
+  }
+};
+
+const initialTheme = (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'light';
+applyThemeToDocument(initialTheme);
+
 export const useUIStore = create<UIStore>((set) => ({
   sidebarCollapsed: false,
   sidebarMobileOpen: false,
-  theme: (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'light',
+  theme: initialTheme,
   academicYear: localStorage.getItem('academicYear') || '',
   academicYearId: localStorage.getItem('academicYearId') || '',
   activePortal: localStorage.getItem('activePortal') || '',
@@ -31,13 +45,7 @@ export const useUIStore = create<UIStore>((set) => ({
 
   setTheme: (theme) => {
     localStorage.setItem('theme', theme);
-    const root = document.documentElement;
-    if (theme === 'system') {
-      const sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      root.classList.toggle('dark', sys);
-    } else {
-      root.classList.toggle('dark', theme === 'dark');
-    }
+    applyThemeToDocument(theme);
     set({ theme });
   },
 

@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { attendanceController } from './controller';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, schoolScope } from '../../middleware';
 
 const router = Router();
 
-// Ensure all attendance routes are protected
+// Ensure all attendance routes are protected with authentication and tenant scoping
 router.use(authenticate);
+router.use(schoolScope);
 
 // Student Attendance
 router.post('/student', attendanceController.markStudentAttendance);

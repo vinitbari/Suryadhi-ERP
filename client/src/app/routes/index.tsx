@@ -129,7 +129,9 @@ export default function AppRoutes() {
           <Route path={PATHS.ENQUIRY.EDIT()} element={<UpdateEnquiryPage />} />
           <Route path="/enquiries/:id/edit" element={<UpdateEnquiryPage />} />
           <Route path={PATHS.ENQUIRY.FOLLOW_UP()} element={<EnquiryFollowUpPage />} />
+          <Route path="/enquiry/:id/online-follow-up" element={<EnquiryFollowUpPage />} />
           <Route path="/enquiries/:id/follow-up" element={<EnquiryFollowUpPage />} />
+          <Route path="/enquiries/:id/online-follow-up" element={<EnquiryFollowUpPage />} />
           <Route path={PATHS.ENQUIRY.CONVERT()} element={<ConvertToAdmissionPage />} />
           <Route path="/enquiries/:id/convert" element={<ConvertToAdmissionPage />} />
           <Route path={PATHS.ENQUIRY.RECEIPTS()} element={<ViewReceiptPage />} />

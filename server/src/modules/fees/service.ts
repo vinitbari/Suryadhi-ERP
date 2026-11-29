@@ -307,6 +307,9 @@ export class FeeService {
     });
 
     const totalReceived = term1Received + term2Received;
+    const cappedTotalReceived = totalInvoiced > 0 ? Math.min(totalReceived, totalInvoiced) : totalReceived;
+    const cappedTerm1Received = term1Total > 0 ? Math.min(term1Received, term1Total) : term1Received;
+    const cappedTerm2Received = term2Total > 0 ? Math.min(term2Received, term2Total) : term2Received;
     const otherTotalReceived = otherReceipts.reduce((sum, r) => sum + Number(r.amount), 0);
 
     return {
@@ -320,16 +323,16 @@ export class FeeService {
       invoiceReceipts,
       otherReceipts,
       summary: {
-        term1Amount: term1Total,
-        term1Received,
-        term1Balance: Math.max(0, term1Total - term1Received),
-        term2Amount: term2Total,
-        term2Received,
-        term2Balance: Math.max(0, term2Total - term2Received),
-        totalAmount: totalInvoiced,
-        amountReceived: totalReceived,
-        balanceAmount: totalInvoiced - totalReceived,
-        otherTotalReceived,
+        term1Amount: roundCurrency(term1Total),
+        term1Received: roundCurrency(cappedTerm1Received),
+        term1Balance: roundCurrency(Math.max(0, term1Total - cappedTerm1Received)),
+        term2Amount: roundCurrency(term2Total),
+        term2Received: roundCurrency(cappedTerm2Received),
+        term2Balance: roundCurrency(Math.max(0, term2Total - cappedTerm2Received)),
+        totalAmount: roundCurrency(totalInvoiced),
+        amountReceived: roundCurrency(cappedTotalReceived),
+        balanceAmount: roundCurrency(Math.max(0, totalInvoiced - cappedTotalReceived)),
+        otherTotalReceived: roundCurrency(otherTotalReceived),
       },
     };
   }
@@ -449,6 +452,11 @@ export class FeeService {
    * Add a receipt
    */
   async createReceipt(schoolId: string, input: CreateReceiptInput, userId: string) {
+    const receiptAmount = roundCurrency(Number(input.amount));
+    if (isNaN(receiptAmount) || receiptAmount <= 0) {
+      throw new AppError('Receipt amount must be greater than 0', 400);
+    }
+
     // Verify admission strictly belongs to the school (prevents IDOR)
     const admission = await prisma.admission.findFirst({
       where: { id: input.admissionId, schoolId, deletedAt: null },
@@ -458,7 +466,73 @@ export class FeeService {
       throw new AppError('Admission not found or access denied for this school', 404);
     }
 
+    const branchOrNotes = `${input.bankBranch || ''} ${input.notes || ''} ${(input as any).remarks || ''}`.toLowerCase();
+    const isExplicitOther =
+      Boolean((input as any).isOther) ||
+      branchOrNotes.includes('form') ||
+      branchOrNotes.includes('bounce') ||
+      branchOrNotes.includes('transfer charge') ||
+      branchOrNotes.includes('transport') ||
+      branchOrNotes.includes('winter uniform') ||
+      branchOrNotes.includes('event') ||
+      branchOrNotes.includes('celebration');
+
     const receipt = await prisma.$transaction(async (tx) => {
+      // Resolve target invoice for regular fee receipts
+      let targetInvoiceId: string | null = input.invoiceId || null;
+      if (!targetInvoiceId && !isExplicitOther) {
+        const activeInvoice = await tx.invoice.findFirst({
+          where: { admissionId: input.admissionId, deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (activeInvoice) {
+          targetInvoiceId = activeInvoice.id;
+        }
+      }
+
+      let existingPaid = 0;
+      let invoiceNetAmount = 0;
+
+      if (targetInvoiceId && !isExplicitOther) {
+        const invoice = await tx.invoice.findFirst({
+          where: { id: targetInvoiceId, admissionId: input.admissionId, deletedAt: null },
+        });
+        if (!invoice) {
+          throw new AppError('Invoice not found for this admission', 404);
+        }
+
+        invoiceNetAmount = roundCurrency(Number(invoice.netAmount));
+
+        // Calculate cumulative payments across all active receipts for this invoice
+        const existingReceipts = await tx.receipt.findMany({
+          where: {
+            invoiceId: targetInvoiceId,
+            isCancelled: false,
+            deletedAt: null,
+          },
+          select: { amount: true, bankBranch: true },
+        });
+
+        existingPaid = roundCurrency(
+          existingReceipts
+            .filter((r) => !(r.bankBranch || '').toLowerCase().includes('form'))
+            .reduce((sum, r) => sum + Number(r.amount), 0)
+        );
+
+        const remainingBalance = roundCurrency(Math.max(0, invoiceNetAmount - existingPaid));
+
+        if (remainingBalance <= 0) {
+          throw new AppError('Full fee has already been paid. Additional receipts cannot be generated.', 400);
+        }
+
+        if (receiptAmount > remainingBalance) {
+          throw new AppError(
+            `Payment amount (₹${receiptAmount.toFixed(2)}) exceeds remaining balance (₹${remainingBalance.toFixed(2)}).`,
+            400
+          );
+        }
+      }
+
       // Atomically generate receipt number inside transaction
       const receiptNumber = await getNextSequenceNumber('RCP', schoolId, tx, 6);
 
@@ -466,7 +540,7 @@ export class FeeService {
         data: {
           receiptNumber,
           receiptDate: input.receiptDate ? new Date(input.receiptDate) : new Date(),
-          amount: input.amount,
+          amount: receiptAmount,
           paymentMode: input.paymentMode as any,
           bankName: input.bankName,
           bankBranch: input.bankBranch || input.notes || (input as any).term || null,
@@ -474,29 +548,22 @@ export class FeeService {
           chequeDate: input.chequeDate ? new Date(input.chequeDate) : null,
           transactionId: input.transactionId,
           admissionId: input.admissionId,
-          invoiceId: input.invoiceId || null,
+          invoiceId: isExplicitOther ? null : targetInvoiceId,
         },
       });
 
-      // Update invoice if linked
-      if (input.invoiceId) {
-        const invoice = await tx.invoice.findUnique({ where: { id: input.invoiceId } });
-        if (invoice) {
-          const totalPaid = await tx.receipt.aggregate({
-            where: { invoiceId: input.invoiceId, isCancelled: false },
-            _sum: { amount: true },
-          });
-          const paidAmount = Number(totalPaid._sum.amount || 0) + Number(input.amount);
+      // Update invoice status accurately (without double-counting)
+      if (targetInvoiceId && !isExplicitOther) {
+        const paidAmount = roundCurrency(existingPaid + receiptAmount);
 
-          let newStatus = invoice.status;
-          if (paidAmount >= Number(invoice.netAmount)) newStatus = 'PAID';
-          else if (paidAmount > 0) newStatus = 'PARTIALLY_PAID';
+        let newStatus: 'GENERATED' | 'PARTIALLY_PAID' | 'PAID' = 'GENERATED';
+        if (paidAmount >= invoiceNetAmount) newStatus = 'PAID';
+        else if (paidAmount > 0) newStatus = 'PARTIALLY_PAID';
 
-          await tx.invoice.update({
-            where: { id: input.invoiceId },
-            data: { status: newStatus as any },
-          });
-        }
+        await tx.invoice.update({
+          where: { id: targetInvoiceId },
+          data: { status: newStatus },
+        });
       }
 
       // Compute accurate running balance from previous SOA ledger entry
@@ -506,7 +573,7 @@ export class FeeService {
         select: { balance: true },
       });
       const previousBalance = lastSoa?.balance ? Number(lastSoa.balance) : 0;
-      const newRunningBalance = previousBalance - Number(input.amount);
+      const newRunningBalance = previousBalance - receiptAmount;
 
       // Generate SOA Entry
       await tx.sOAEntry.create({
@@ -516,7 +583,7 @@ export class FeeService {
           particulars: `Payment Received - ${receiptNumber}`,
           entryType: 'ADVANCE',
           invoiceAmount: 0,
-          receiptAmount: input.amount,
+          receiptAmount,
           balance: newRunningBalance,
         },
       });
@@ -1021,6 +1088,115 @@ export class FeeService {
       data: receipts,
       total,
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  /**
+   * Generate Receipt PDF buffer and send to parent's registered email
+   */
+  async sendReceiptEmail(receiptId: string, schoolId?: string, overrideEmail?: string) {
+    const receipt = await this.getReceiptById(receiptId, schoolId);
+    const stu = receipt.admission?.student;
+    const par = stu?.parent;
+    const targetEmail = (overrideEmail || par?.fatherEmail || par?.motherEmail || '').trim();
+
+    if (!targetEmail) {
+      throw new AppError("Parent's registered email ID not found in records.", 400);
+    }
+
+    const studentName = `${stu?.firstName || ''} ${stu?.lastName || ''}`.trim() || 'Student';
+    const parentName = par?.motherName || par?.fatherName || 'Parent';
+    const programName = receipt.admission?.program?.name || 'Nursery';
+    const batchName = receipt.admission?.batch?.timeSlot || 'Morning Shift';
+    const schoolName = receipt.admission?.school?.name || 'SUNOIAKIDS Pre-School';
+    const invoiceNumber = receipt.invoice?.invoiceNumber || formatInvoiceNumber(stu?.uin);
+    const receiptDate = receipt.receiptDate
+      ? new Date(receipt.receiptDate).toLocaleDateString('en-GB')
+      : new Date().toLocaleDateString('en-GB');
+    const amountPaid = Number(receipt.amount || 0).toFixed(2);
+
+    // Build Receipt PDF using pdfkit
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const PDFDocument = require('pdfkit');
+    const pdfBuffer: Buffer = await new Promise((resolve, reject) => {
+      const doc = new PDFDocument({ size: 'A4', margin: 40 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#1e3a8a').text('SUNOIAKIDS PRE-SCHOOL', { align: 'left' });
+      doc.fontSize(9).font('Helvetica').fillColor('#475569').text(schoolName);
+      doc.moveUp(1.5);
+      doc.fontSize(15).font('Helvetica-Bold').fillColor('#0f172a').text('FEE RECEIPT', { align: 'right' });
+      doc.moveDown(1.5);
+
+      doc.moveTo(40, doc.y).lineTo(555, doc.y).strokeColor('#cbd5e1').stroke();
+      doc.moveDown(0.8);
+
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#0f172a').text(`Receipt No: ${receipt.receiptNumber}`);
+      doc.moveUp(1);
+      doc.font('Helvetica').text(`Date: ${receiptDate}`, { align: 'right' });
+      doc.moveDown(0.8);
+
+      doc.fontSize(10).font('Helvetica').fillColor('#1e293b')
+        .text(`Received with thanks from: ${parentName.toUpperCase()}`)
+        .text(`On behalf of Student: ${studentName.toUpperCase()}`)
+        .text(`Programme: ${programName}  |  Batch: ${batchName}`)
+        .text(`Invoice No: ${invoiceNumber}`)
+        .text(`Payment Mode: ${receipt.paymentMode}${receipt.chequeNumber ? ` (Cheque/Ref: ${receipt.chequeNumber})` : ''}`);
+      doc.moveDown(1);
+
+      doc.rect(40, doc.y, 515, 28).fillAndStroke('#f1f5f9', '#64748b');
+      doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(11)
+        .text('Total Amount Paid', 52, doc.y - 20)
+        .text(`Rs. ${amountPaid}`, 40, doc.y - 13, { width: 503, align: 'right' });
+
+      doc.moveDown(2.5);
+      doc.fontSize(8.5).font('Helvetica').fillColor('#64748b')
+        .text('* This is a computer generated receipt and does not require a physical signature.')
+        .text('Suryadhi Learning Pvt. Ltd.');
+
+      doc.end();
+    });
+
+    const fileName = `Receipt-${receipt.receiptNumber}.pdf`;
+    let sentVia: 'smtp' | 'prepared' = 'prepared';
+
+    // Send via SMTP if configured and nodemailer is available
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpUser = process.env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS;
+    if (smtpHost && smtpUser && smtpPass) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const nodemailer = require('nodemailer');
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: Number(process.env.SMTP_PORT || 587) === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+        });
+        await transporter.sendMail({
+          from: process.env.SMTP_FROM || smtpUser,
+          to: targetEmail,
+          subject: `Fee Receipt - ${receipt.receiptNumber} (${studentName})`,
+          text: `Dear ${parentName},\n\nPlease find attached the fee receipt (${receipt.receiptNumber}) of Rs. ${amountPaid} for ${studentName} (${programName}).\n\nRegards,\n${schoolName}`,
+          attachments: [{ filename: fileName, content: pdfBuffer, contentType: 'application/pdf' }],
+        });
+        sentVia = 'smtp';
+      } catch {
+        sentVia = 'prepared';
+      }
+    }
+
+    return {
+      email: targetEmail,
+      studentName,
+      receiptNumber: receipt.receiptNumber,
+      fileName,
+      sentVia,
+      pdfBase64: pdfBuffer.toString('base64'),
     };
   }
 }

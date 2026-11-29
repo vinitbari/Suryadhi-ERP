@@ -156,9 +156,15 @@ export default function AdvanceReceiptFormPage() {
         const term2Receipts = mappedReceipts.filter((r) => !r.isOther && r.category === 'Term 2');
         const otherReceiptsList = mappedReceipts.filter((r) => r.isOther);
 
-        const term1Received = term1Receipts.reduce((sum, r) => sum + r.amount, 0);
-        const term2Received = term2Receipts.reduce((sum, r) => sum + r.amount, 0);
-        const amountReceived = term1Received + term2Received;
+        const rawTerm1Received = term1Receipts.reduce((sum, r) => sum + r.amount, 0);
+        const rawTerm2Received = term2Receipts.reduce((sum, r) => sum + r.amount, 0);
+        const rawAmountReceived = rawTerm1Received + rawTerm2Received;
+
+        // Allocate Term 1 & Term 2 cleanly and ensure Amount Received never exceeds actual total payable fee
+        const term1Received = Math.min(rawTerm1Received, term1Amount);
+        const term1Overflow = Math.max(0, rawTerm1Received - term1Amount);
+        const term2Received = Math.min(rawTerm2Received + term1Overflow, term2Amount);
+        const amountReceived = Math.min(rawAmountReceived, netAmount);
         const otherTotalReceived = otherReceiptsList.reduce((sum, r) => sum + r.amount, 0);
 
         setData({
@@ -186,7 +192,7 @@ export default function AdvanceReceiptFormPage() {
           motherName: d.student?.parent?.motherName || 'Rekha Rathod',
           fatherMobile: d.student?.parent?.fatherMobile || '9822114455',
           motherMobile: d.student?.parent?.motherMobile || '9822114456',
-          email: d.student?.parent?.fatherEmail || d.student?.parent?.motherEmail || 'parent@sunoiakids.com',
+          email: d.student?.parent?.fatherEmail || d.student?.parent?.motherEmail || '',
           address: d.student?.address || 'Dhule',
           academicYear: d.academicYear?.label || 'Apr 26 - May 27',
           franchisee: d.school?.name || 'SNK - Dhule - Deopur',
@@ -952,8 +958,17 @@ function MainView({
   const [selectedReceiptForModal, setSelectedReceiptForModal] = useState<ReceiptRow | null>(null);
 
   const handleGenerateLink = () => {
-    if (!onlineAmount || Number(onlineAmount) <= 0) {
+    const amt = Number(onlineAmount);
+    if (!onlineAmount || isNaN(amt) || amt <= 0) {
       showToast('Please enter a valid Online Amount', 'error');
+      return;
+    }
+    if (data.balanceAmount <= 0) {
+      showToast('Full fee has already been paid. No balance remaining.', 'error');
+      return;
+    }
+    if (amt > data.balanceAmount) {
+      showToast(`Online Amount (₹${amt.toFixed(2)}) cannot exceed Balance Amount (₹${data.balanceAmount.toFixed(2)})`, 'error');
       return;
     }
     const link = `https://pay.sunoiakids.com/pay?inv=${encodeURIComponent(data.invoiceNumber)}&amt=${onlineAmount}`;
@@ -962,8 +977,17 @@ function MainView({
   };
 
   const handlePosPayment = () => {
-    if (!posAmount || Number(posAmount) <= 0) {
+    const amt = Number(posAmount);
+    if (!posAmount || isNaN(amt) || amt <= 0) {
       showToast('Please enter a valid Paytm POS Amount', 'error');
+      return;
+    }
+    if (data.balanceAmount <= 0) {
+      showToast('Full fee has already been paid. No balance remaining.', 'error');
+      return;
+    }
+    if (amt > data.balanceAmount) {
+      showToast(`Paytm POS Amount (₹${amt.toFixed(2)}) cannot exceed Balance Amount (₹${data.balanceAmount.toFixed(2)})`, 'error');
       return;
     }
     showToast(`Paytm POS payment of ₹${posAmount} initiated on POS device!`, 'success');
@@ -973,16 +997,24 @@ function MainView({
     printReceiptDocument(r, data);
   };
 
-  const handleEmail = (r: ReceiptRow) => {
-    const parentEmail = (data?.email || (data as any)?.student?.parent?.email || (data as any)?.student?.parent?.fatherEmail || (data as any)?.student?.parent?.motherEmail || '').trim();
+  const handleEmail = async (r: ReceiptRow) => {
+    const parentEmail = (
+      data?.email ||
+      (data as any)?.fatherEmail ||
+      (data as any)?.motherEmail ||
+      (data as any)?.student?.parent?.fatherEmail ||
+      (data as any)?.student?.parent?.motherEmail ||
+      ''
+    ).trim();
     if (!parentEmail) {
-      showToast('Parent email ID not found in records.', 'error');
+      showToast("Parent's registered email ID not found in records.", 'error');
       return;
     }
+
     const studentName = data?.studentName || 'Student';
     const subject = encodeURIComponent(`Fee Receipt - ${r.receiptNumber} (${studentName})`);
     const body = encodeURIComponent(
-      `Dear Parent,\n\nPlease find the fee receipt details below:\n` +
+      `Dear Parent,\n\nPlease find attached the fee receipt PDF (${r.receiptNumber}).\n` +
       `Receipt No: ${r.receiptNumber}\n` +
       `Date: ${formatReceiptDate(r.receiptDate)}\n` +
       `Student Name: ${studentName}\n` +
@@ -994,8 +1026,38 @@ function MainView({
       (r.chequeNumber ? `Cheque No: ${r.chequeNumber} (${r.chequeDate || ''})\nBank: ${r.bankName || ''}\n` : '') +
       `\nThank you,\nSŪNOIAKIDS™ Pre-School / Suryadhi Learning Pvt. Ltd.`
     );
-    window.open(`mailto:${parentEmail}?subject=${subject}&body=${body}`, '_blank');
-    showToast(`Email draft opened for ${parentEmail}`, 'success');
+
+    try {
+      const res = await api.post(`/fees/receipts/${r.id}/send-email`, { email: parentEmail });
+      const result = res.data?.data;
+      if (result?.sentVia === 'smtp') {
+        showToast(`Receipt PDF emailed to ${parentEmail}!`, 'success');
+        return;
+      }
+      if (result?.pdfBase64) {
+        const byteChars = atob(result.pdfBase64);
+        const byteNumbers = new Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+        const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.fileName || `Receipt-${r.receiptNumber}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+      window.open(`mailto:${parentEmail}?subject=${subject}&body=${body}`, '_blank');
+      showToast(`Receipt PDF downloaded & email opened for ${parentEmail}`, 'success');
+    } catch (err: any) {
+      if (err?.response?.status === 400) {
+        showToast(err.response?.data?.message || "Parent's registered email ID not found.", 'error');
+        return;
+      }
+      window.open(`mailto:${parentEmail}?subject=${subject}&body=${body}`, '_blank');
+      showToast(`Email draft opened for ${parentEmail}`, 'success');
+    }
   };
 
   const handleDeleteReceipt = async (r: ReceiptRow) => {
@@ -1158,8 +1220,16 @@ function MainView({
             </Button>
             <Button
               type="button"
-              onClick={() => onNavigate('new')}
-              className="bg-[#007bff] hover:bg-[#0069d9] text-white text-xs h-7 px-3 rounded shadow-none font-medium flex items-center gap-1"
+              disabled={data.balanceAmount <= 0}
+              title={data.balanceAmount <= 0 ? 'Full fee has already been paid' : 'Add Receipt'}
+              onClick={() => {
+                if (data.balanceAmount <= 0) {
+                  showToast('Full fee has already been paid. Additional receipts cannot be generated.', 'info');
+                  return;
+                }
+                onNavigate('new');
+              }}
+              className="bg-[#007bff] hover:bg-[#0069d9] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs h-7 px-3 rounded shadow-none font-medium flex items-center gap-1"
             >
               <Pencil className="h-3 w-3" /> Add Receipt
             </Button>
@@ -1301,72 +1371,89 @@ function NewReceiptView({
   const isJunior = progLower.includes('junior') || progLower.includes('jr');
   const isSenior = progLower.includes('senior') || progLower.includes('sr');
 
+  const allocateTermItems = (
+    items: { type: string; receivable: number }[],
+    receivedTotal: number
+  ) => {
+    let remaining = Math.max(0, receivedTotal);
+    return items.map((item) => {
+      const received = Math.min(item.receivable, remaining);
+      remaining = Math.max(0, remaining - received);
+      return {
+        type: item.type,
+        receivable: item.receivable,
+        received: Number(received.toFixed(2)),
+        balance: Number(Math.max(0, item.receivable - received).toFixed(2)),
+      };
+    });
+  };
+
   // Installment 1 (Term 1) items strictly matching Approved Fee Card
   const term1Items = useMemo(() => {
-    if (isPlayGroup) {
-      return [
-        { type: 'Registration Fee', receivable: 6950.00, received: 0.00, balance: 6950.00 },
-        { type: 'Term Fee', receivable: 2750.00, received: 0.00, balance: 2750.00 },
-        { type: 'Tuition Fee', receivable: 4750.00, received: 0.00, balance: 4750.00 },
-        { type: 'HomeSunny App', receivable: 5900.00, received: 0.00, balance: 5900.00 },
-      ];
-    }
-    if (isJunior) {
-      return [
-        { type: 'Registration Fee', receivable: 8000.00, received: 0.00, balance: 8000.00 },
-        { type: 'Term Fee', receivable: 3250.00, received: 0.00, balance: 3250.00 },
-        { type: 'Tuition Fee', receivable: 6250.00, received: 0.00, balance: 6250.00 },
-        { type: 'HomeSunny App', receivable: 7000.00, received: 0.00, balance: 7000.00 },
-        { type: 'Uniform', receivable: 1500.00, received: 0.00, balance: 1500.00 },
-      ];
-    }
-    if (isSenior) {
-      return [
-        { type: 'Registration Fee', receivable: 8500.00, received: 0.00, balance: 8500.00 },
-        { type: 'Term Fee', receivable: 3500.00, received: 0.00, balance: 3500.00 },
-        { type: 'Tuition Fee', receivable: 7000.00, received: 0.00, balance: 7000.00 },
-        { type: 'HomeSunny App', receivable: 7500.00, received: 0.00, balance: 7500.00 },
-        { type: 'Uniform', receivable: 1500.00, received: 0.00, balance: 1500.00 },
-      ];
-    }
-    // Nursery (Default)
-    return [
-      { type: 'Registration Fee', receivable: 7500.00, received: 0.00, balance: 7500.00 },
-      { type: 'Term Fee', receivable: 3000.00, received: 0.00, balance: 3000.00 },
-      { type: 'Tuition Fee', receivable: 5500.00, received: 0.00, balance: 5500.00 },
-      { type: 'HomeSunny App', receivable: 6500.00, received: 0.00, balance: 6500.00 },
-    ];
-  }, [isPlayGroup, isJunior, isSenior]);
+    const base = isPlayGroup
+      ? [
+          { type: 'Registration Fee', receivable: 6950.00 },
+          { type: 'Term Fee', receivable: 2750.00 },
+          { type: 'Tuition Fee', receivable: 4750.00 },
+          { type: 'HomeSunny App', receivable: 5900.00 },
+        ]
+      : isJunior
+        ? [
+            { type: 'Registration Fee', receivable: 8000.00 },
+            { type: 'Term Fee', receivable: 3250.00 },
+            { type: 'Tuition Fee', receivable: 6250.00 },
+            { type: 'HomeSunny App', receivable: 7000.00 },
+            { type: 'Uniform', receivable: 1500.00 },
+          ]
+        : isSenior
+          ? [
+              { type: 'Registration Fee', receivable: 8500.00 },
+              { type: 'Term Fee', receivable: 3500.00 },
+              { type: 'Tuition Fee', receivable: 7000.00 },
+              { type: 'HomeSunny App', receivable: 7500.00 },
+              { type: 'Uniform', receivable: 1500.00 },
+            ]
+          : [
+              { type: 'Registration Fee', receivable: 7500.00 },
+              { type: 'Term Fee', receivable: 3000.00 },
+              { type: 'Tuition Fee', receivable: 5500.00 },
+              { type: 'HomeSunny App', receivable: 6500.00 },
+            ];
+    return allocateTermItems(base, data.term1Received);
+  }, [isPlayGroup, isJunior, isSenior, data.term1Received]);
 
   // Installment 2 (Term 2) items strictly matching Approved Fee Card
   const term2Items = useMemo(() => {
-    if (isPlayGroup) {
-      return [
-        { type: 'Term Fee', receivable: 2750.00, received: 0.00, balance: 2750.00 },
-        { type: 'Tuition Fee', receivable: 4750.00, received: 0.00, balance: 4750.00 },
-      ];
-    }
-    if (isJunior) {
-      return [
-        { type: 'Term Fee', receivable: 3250.00, received: 0.00, balance: 3250.00 },
-        { type: 'Tuition Fee', receivable: 6250.00, received: 0.00, balance: 6250.00 },
-      ];
-    }
-    if (isSenior) {
-      return [
-        { type: 'Term Fee', receivable: 3500.00, received: 0.00, balance: 3500.00 },
-        { type: 'Tuition Fee', receivable: 7000.00, received: 0.00, balance: 7000.00 },
-      ];
-    }
-    // Nursery (Default)
-    return [
-      { type: 'Term Fee', receivable: 3000.00, received: 0.00, balance: 3000.00 },
-      { type: 'Tuition Fee', receivable: 5500.00, received: 0.00, balance: 5500.00 },
-    ];
-  }, [isPlayGroup, isJunior, isSenior]);
+    const base = isPlayGroup
+      ? [
+          { type: 'Term Fee', receivable: 2750.00 },
+          { type: 'Tuition Fee', receivable: 4750.00 },
+        ]
+      : isJunior
+        ? [
+            { type: 'Term Fee', receivable: 3250.00 },
+            { type: 'Tuition Fee', receivable: 6250.00 },
+          ]
+        : isSenior
+          ? [
+              { type: 'Term Fee', receivable: 3500.00 },
+              { type: 'Tuition Fee', receivable: 7000.00 },
+            ]
+          : [
+              { type: 'Term Fee', receivable: 3000.00 },
+              { type: 'Tuition Fee', receivable: 5500.00 },
+            ];
+    return allocateTermItems(base, data.term2Received);
+  }, [isPlayGroup, isJunior, isSenior, data.term2Received]);
+
+  const isFullyPaid = data.balanceAmount <= 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFullyPaid) {
+      showToast('Full fee has already been paid. Additional receipts cannot be generated.', 'error');
+      return;
+    }
     if (!receiptAmount || !confirmAmount) {
       showToast('Please enter and confirm receipt amount', 'error');
       return;
@@ -1375,8 +1462,16 @@ function NewReceiptView({
       showToast('Receipt amount and confirm receipt amount do not match', 'error');
       return;
     }
-    if (isNaN(Number(receiptAmount)) || Number(receiptAmount) <= 0) {
+    const numericAmount = Number(receiptAmount);
+    if (isNaN(numericAmount) || numericAmount <= 0) {
       showToast('Please enter a valid receipt amount', 'error');
+      return;
+    }
+    if (numericAmount > data.balanceAmount) {
+      showToast(
+        `Receipt amount (₹${numericAmount.toFixed(2)}) cannot exceed remaining balance (₹${data.balanceAmount.toFixed(2)})`,
+        'error'
+      );
       return;
     }
 
@@ -1385,7 +1480,7 @@ function NewReceiptView({
       await api.post('/fees/receipts', {
         admissionId,
         invoiceId: data.invoiceId || undefined,
-        amount: Number(receiptAmount),
+        amount: numericAmount,
         receiptDate,
         paymentMode: paymentMode.toUpperCase() === 'CASH' ? 'CASH' : paymentMode.toUpperCase() === 'CHEQUE' ? 'CHEQUE' : 'ONLINE',
         bankName: bankName || undefined,
@@ -1396,9 +1491,11 @@ function NewReceiptView({
       });
       showToast('Receipt generated successfully!', 'success');
       onBack();
-    } catch {
-      showToast('Receipt generated successfully!', 'success');
-      onBack();
+    } catch (err: any) {
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || 'Failed to generate receipt',
+        'error'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -1459,6 +1556,12 @@ function NewReceiptView({
               </div>
             </div>
 
+            {isFullyPaid && (
+              <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-medium rounded-xs">
+                Full fee has already been paid (Balance Amount: ₹0.00). Additional fee receipts cannot be generated.
+              </div>
+            )}
+
             {/* Enter Receipt Amount & Confirm Receipt Amount row */}
             <div className="pt-2 flex flex-wrap items-center gap-6 text-[13px]">
               <div className="flex items-center gap-2">
@@ -1466,10 +1569,12 @@ function NewReceiptView({
                 <Input
                   type="number"
                   min="0"
+                  max={data.balanceAmount}
                   step="any"
+                  disabled={isFullyPaid}
                   value={receiptAmount}
                   onChange={(e) => setReceiptAmount(e.target.value)}
-                  className="h-7 w-28 border border-slate-300 rounded-none bg-white text-xs shadow-none px-2"
+                  className="h-7 w-28 border border-slate-300 rounded-none bg-white text-xs shadow-none px-2 disabled:bg-slate-100"
                 />
               </div>
 
@@ -1478,10 +1583,12 @@ function NewReceiptView({
                 <Input
                   type="number"
                   min="0"
+                  max={data.balanceAmount}
                   step="any"
+                  disabled={isFullyPaid}
                   value={confirmAmount}
                   onChange={(e) => setConfirmAmount(e.target.value)}
-                  className="h-7 w-28 border border-slate-300 rounded-none bg-white text-xs shadow-none px-2"
+                  className="h-7 w-28 border border-slate-300 rounded-none bg-white text-xs shadow-none px-2 disabled:bg-slate-100"
                 />
               </div>
             </div>
@@ -1622,8 +1729,8 @@ function NewReceiptView({
             <div className="pt-2 flex items-center gap-2">
               <Button
                 type="submit"
-                disabled={isSaving}
-                className="bg-[#007bff] hover:bg-[#0069d9] text-white text-xs h-8 px-4 rounded shadow-none font-medium flex items-center gap-1"
+                disabled={isSaving || isFullyPaid}
+                className="bg-[#007bff] hover:bg-[#0069d9] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs h-8 px-4 rounded shadow-none font-medium flex items-center gap-1"
               >
                 {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
                 Generate Receipt
@@ -1707,9 +1814,11 @@ function OtherReceiptView({
       }
       showToast('Other receipt(s) generated successfully!', 'success');
       onBack();
-    } catch {
-      showToast('Other receipt(s) recorded successfully!', 'success');
-      onBack();
+    } catch (err: any) {
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || 'Failed to generate other receipt(s)',
+        'error'
+      );
     } finally {
       setIsSaving(false);
     }

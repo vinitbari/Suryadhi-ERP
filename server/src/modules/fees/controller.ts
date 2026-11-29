@@ -100,6 +100,17 @@ export class FeeController {
       res.json({ success: true, ...result });
     } catch (error) { next(error); }
   }
+
+  async sendReceiptEmail(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await feeService.sendReceiptEmail(
+        req.params.id as string,
+        req.user?.schoolId,
+        req.body?.email
+      );
+      res.json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
 }
 
 export const feeController = new FeeController();

@@ -110,8 +110,21 @@ export default function AddReceiptPage() {
   const handleIssueReceipt = async () => {
     if (!admission || !amount) return;
     const parsedAmount = parseFloat(amount);
-    if (parsedAmount <= 0) {
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
       showToast('Amount must be greater than 0', 'error');
+      return;
+    }
+
+    const balanceDue = Number(feeData?.summary?.balanceAmount ?? 0);
+    if (feeData && balanceDue <= 0) {
+      showToast('Full fee has already been paid. Additional receipts cannot be generated.', 'error');
+      return;
+    }
+    if (feeData && parsedAmount > balanceDue) {
+      showToast(
+        `Amount (₹${parsedAmount.toFixed(2)}) cannot exceed balance due (₹${balanceDue.toFixed(2)})`,
+        'error'
+      );
       return;
     }
 
@@ -120,6 +133,7 @@ export default function AddReceiptPage() {
       // ✅ FIX: paymentDate now included in payload
       const payload: any = {
         admissionId: admission.id,
+        invoiceId: feeData?.invoices?.[0]?.id || undefined,
         amount: parsedAmount,
         paymentMode,
         paymentDate: paymentDate || undefined,
@@ -147,12 +161,14 @@ export default function AddReceiptPage() {
         state: { receipt: res.data.data, student: admission },
       });
     } catch (error: any) {
-      showToast(error.response?.data?.error || 'Failed to issue receipt', 'error');
+      showToast(error.response?.data?.message || error.response?.data?.error || 'Failed to issue receipt', 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const balanceDue = Number(feeData?.summary?.balanceAmount ?? 0);
+  const isFullyPaid = Boolean(feeData && balanceDue <= 0);
   const isCheque = paymentMode === 'CHEQUE';
   const isNonCash = paymentMode !== 'CASH' && paymentMode !== 'CHEQUE';
 
@@ -325,6 +341,11 @@ export default function AddReceiptPage() {
                 {/* Received Amount */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground/80">Received Amount (₹) *</label>
+                  {isFullyPaid && (
+                    <div className="p-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                      Full fee has already been paid. No further receipts can be issued.
+                    </div>
+                  )}
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                       <span className="text-muted-foreground font-semibold">₹</span>
@@ -332,11 +353,12 @@ export default function AddReceiptPage() {
                     <Input
                       type="number"
                       min="0"
+                      max={feeData ? balanceDue : undefined}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       className="pl-9 font-mono text-xl h-12 bg-background font-semibold"
                       required
-                      disabled={!admission}
+                      disabled={!admission || isFullyPaid}
                     />
                   </div>
                 </div>
@@ -395,7 +417,7 @@ export default function AddReceiptPage() {
                   <Button
                     type="button"
                     onClick={handleIssueReceipt}
-                    disabled={isSubmitting || !admission || parseFloat(amount) <= 0}
+                    disabled={isSubmitting || !admission || isFullyPaid || parseFloat(amount) <= 0}
                     className="min-w-[140px] bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                   >
                     {isSubmitting ? (

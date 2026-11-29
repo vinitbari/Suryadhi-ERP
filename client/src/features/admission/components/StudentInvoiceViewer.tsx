@@ -182,7 +182,7 @@ export default function StudentInvoiceViewer({
   }
 
   return (
-    <div className="bg-[#f0f2f5] min-h-[calc(100vh-64px)] p-4 md:p-6 font-sans text-slate-900 print:bg-white print:p-0">
+    <div className="bg-[#f0f2f5] dark:bg-background min-h-[calc(100vh-64px)] p-4 md:p-6 font-sans text-slate-900 dark:text-foreground print:bg-white print:p-0">
       <div className="max-w-4xl mx-auto space-y-4">
         {/* Top Control Bar (Hidden when printing) */}
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 border border-slate-300 rounded shadow-xs print:hidden">
@@ -251,7 +251,7 @@ export default function StudentInvoiceViewer({
         </div>
 
         {/* ─── Printable Official Invoice Canvas (Matching Reference Screenshot) ─── */}
-        <div className="bg-white border-2 border-slate-800 p-6 md:p-8 shadow-sm space-y-5 text-slate-900 print:border-none print:shadow-none print:p-0">
+        <div className="receipt-paper bg-white border-2 border-slate-800 p-6 md:p-8 shadow-sm space-y-5 text-slate-900 print:border-none print:shadow-none print:p-0">
           {/* Header Row: Logo (Left) | INVOICE (Center) | Franchise Box (Right) */}
           <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
             {/* Logo */}
