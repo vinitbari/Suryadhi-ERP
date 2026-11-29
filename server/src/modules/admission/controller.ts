@@ -15,7 +15,8 @@ export class AdmissionController {
   async list(req: Request, res: Response, next: NextFunction) {
     try {
       const schoolId = this.getSchoolId(req);
-      const result = await admissionService.list(schoolId, req.query as any);
+      const academicYearId = (req.query.academicYearId as string) || (req.headers['x-academic-year-id'] as string) || undefined;
+      const result = await admissionService.list(schoolId, { ...(req.query as any), ...(academicYearId ? { academicYearId } : {}) });
       res.json({ success: true, ...result });
     } catch (error) { next(error); }
   }

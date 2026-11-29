@@ -23,6 +23,9 @@ export class EnquiryService {
       deletedAt: null,
     };
 
+    if ((query as any).academicYearId) {
+      where.academicYearId = (query as any).academicYearId;
+    }
     if (query.stage) {
       where.stage = query.stage;
     }

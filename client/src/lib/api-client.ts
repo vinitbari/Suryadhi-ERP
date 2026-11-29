@@ -37,6 +37,11 @@ apiClient.interceptors.request.use((config) => {
     config.headers['X-XSRF-Token'] = csrfToken;
   }
 
+  const academicYearId = localStorage.getItem('academicYearId');
+  if (academicYearId) {
+    config.headers['X-Academic-Year-Id'] = academicYearId;
+  }
+
   return config;
 });
 

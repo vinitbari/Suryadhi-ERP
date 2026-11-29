@@ -4,13 +4,13 @@ export class DashboardService {
   /**
    * Get all dashboard KPIs, financials, recent activity for a school
    */
-  async getDashboardData(schoolId: string) {
-    // Get current academic year
-    const currentYear = await prisma.academicYear.findFirst({
-      where: { isCurrent: true },
-    });
+  async getDashboardData(schoolId: string, academicYearId?: string) {
+    // Use requested/selected academic year or fall back to current
+    const activeYear = academicYearId
+      ? await prisma.academicYear.findUnique({ where: { id: academicYearId } })
+      : await prisma.academicYear.findFirst({ where: { isCurrent: true } });
 
-    const yearFilter = currentYear ? { academicYearId: currentYear.id } : {};
+    const yearFilter = activeYear ? { academicYearId: activeYear.id } : {};
 
     // Parallel queries for dashboard KPIs
     const [
@@ -47,18 +47,18 @@ export class DashboardService {
         where: { schoolId, status: 'QUIT', ...yearFilter, deletedAt: null },
       }),
       prisma.invoice.count({
-        where: { admission: { schoolId }, deletedAt: null },
+        where: { admission: { schoolId, ...yearFilter, deletedAt: null }, deletedAt: null },
       }),
       prisma.invoice.aggregate({
-        where: { admission: { schoolId }, deletedAt: null },
+        where: { admission: { schoolId, ...yearFilter, deletedAt: null }, deletedAt: null },
         _sum: { netAmount: true },
       }),
       prisma.receipt.aggregate({
-        where: { admission: { schoolId }, isCancelled: false, deletedAt: null },
+        where: { admission: { schoolId, ...yearFilter, deletedAt: null }, isCancelled: false, deletedAt: null },
         _sum: { amount: true },
       }),
       prisma.enquiry.findMany({
-        where: { schoolId, deletedAt: null },
+        where: { schoolId, ...yearFilter, deletedAt: null },
         take: 5,
         orderBy: { createdAt: 'desc' },
         include: {
@@ -67,7 +67,7 @@ export class DashboardService {
         },
       }),
       prisma.admission.findMany({
-        where: { schoolId, deletedAt: null },
+        where: { schoolId, ...yearFilter, deletedAt: null },
         take: 5,
         orderBy: { admissionDate: 'desc' },
         include: {
@@ -81,7 +81,7 @@ export class DashboardService {
         },
       }),
       prisma.invoice.findMany({
-        where: { admission: { schoolId }, deletedAt: null },
+        where: { admission: { schoolId, ...yearFilter, deletedAt: null }, deletedAt: null },
         take: 5,
         orderBy: { generatedAt: 'desc' },
         include: {
