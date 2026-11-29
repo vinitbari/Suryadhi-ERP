@@ -53,9 +53,16 @@ export class ReportsService {
     return { data: enquiries, total: enquiries.length };
   }
 
-  async getPaymentDueReport(schoolId: string) {
+  async getPaymentDueReport(schoolId: string, academicYearId?: string) {
     const invoices = await prisma.invoice.findMany({
-      where: { admission: { schoolId, deletedAt: null }, deletedAt: null },
+      where: {
+        admission: {
+          schoolId,
+          deletedAt: null,
+          ...(academicYearId ? { academicYearId } : {}),
+        },
+        deletedAt: null,
+      },
       include: {
         admission: { include: { student: true, program: true } },
         receipts: { where: { isCancelled: false, deletedAt: null } },

@@ -18,6 +18,7 @@ import {
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import apiClient from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 
 export default function Header() {
   const { user, logout } = useAuthStore();
@@ -27,10 +28,12 @@ export default function Header() {
     theme,
     setTheme,
     academicYear,
+    academicYearId,
     setAcademicYear,
     setAcademicYearId,
   } = useUIStore();
   const [showProfile, setShowProfile] = useState(false);
+  const [academicYears, setAcademicYears] = useState<Array<{ id: string; label: string; isCurrent?: boolean }>>([]);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,16 +41,14 @@ export default function Header() {
       try {
         const res = await apiClient.get('/lookups/academic-years');
         if (res.data.success && res.data.data?.length > 0) {
-          const labels = res.data.data.map((y: any) => y.label);
+          const list = res.data.data;
+          setAcademicYears(list);
 
-          if (!academicYear) {
-            const current = res.data.data.find((y: any) => y.isCurrent);
+          if (!academicYear || !academicYearId) {
+            const current = list.find((y: any) => y.isCurrent) || list[0];
             if (current) {
               setAcademicYear(current.label);
               setAcademicYearId(current.id);
-            } else if (labels.length > 0) {
-              setAcademicYear(labels[0]);
-              setAcademicYearId(res.data.data[0].id);
             }
           }
         }
@@ -56,7 +57,15 @@ export default function Header() {
       }
     };
     fetchYears();
-  }, [academicYear, setAcademicYear, setAcademicYearId]);
+  }, [academicYear, academicYearId, setAcademicYear, setAcademicYearId]);
+
+  const handleAcademicYearChange = (newId: string) => {
+    const selected = academicYears.find((y) => y.id === newId);
+    if (!selected) return;
+    setAcademicYear(selected.label);
+    setAcademicYearId(selected.id);
+    showToast(`Academic Year switched to ${selected.label}`, 'success');
+  };
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -142,13 +151,29 @@ export default function Header() {
           <span>Franchisee: <strong className="text-white font-bold">{BRAND.franchiseCode}</strong></span>
         </div>
 
-        {/* Academic Year Display (Locked - Selected at Login) */}
+        {/* Academic Year Global Selector */}
         <div
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#222630] text-emerald-300 text-xs font-semibold border border-emerald-500/30 shadow-xs"
-          title="Academic Year locked from login session"
+          title="Switch active Academic Year"
         >
           <Calendar className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-          <span>AY: <strong className="text-white font-bold">{academicYear || 'Apr 26 - May 27'}</strong></span>
+          <span className="text-emerald-300">AY:</span>
+          {academicYears.length > 0 ? (
+            <select
+              aria-label="Select Academic Year"
+              value={academicYearId || academicYears[0]?.id || ''}
+              onChange={(e) => handleAcademicYearChange(e.target.value)}
+              className="no-dark-override bg-transparent text-white font-bold text-xs outline-none cursor-pointer pr-1"
+            >
+              {academicYears.map((y) => (
+                <option key={y.id} value={y.id} className="bg-[#1a1d24] text-white">
+                  {y.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <strong className="text-white font-bold">{academicYear || 'Apr 26 - May 27'}</strong>
+          )}
         </div>
 
         {/* Theme */}

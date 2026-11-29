@@ -26,6 +26,7 @@ export class AdmissionService {
       deletedAt: null,
     };
 
+    if ((query as any).academicYearId) where.academicYearId = (query as any).academicYearId;
     if (query.status) where.status = query.status;
     if (query.programId) where.programId = query.programId;
     if (query.batchId) where.batchId = query.batchId;
