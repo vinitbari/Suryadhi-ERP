@@ -85,7 +85,7 @@ router.post('/academic-years', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_AD
 // PUT /api/lookups/academic-years/:id - Update academic year (Admin only)
 router.put('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const { label, startDate, endDate, isCurrent } = req.body;
 
     if (isCurrent) {
@@ -109,7 +109,7 @@ router.put('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL
 // POST /api/lookups/academic-years/:id/set-current - Set active/current academic year (Admin only)
 router.post('/academic-years/:id/set-current', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     await prisma.academicYear.updateMany({ data: { isCurrent: false } });
     const year = await prisma.academicYear.update({
       where: { id },
@@ -122,7 +122,7 @@ router.post('/academic-years/:id/set-current', authenticate, authorize('SUPER_AD
 // DELETE /api/lookups/academic-years/:id - Delete academic year (Admin only, with safety checks)
 router.delete('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
 
     const year = await prisma.academicYear.findUnique({ where: { id } });
     if (!year) return res.status(404).json({ success: false, error: 'Academic year not found' });
