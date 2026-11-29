@@ -279,7 +279,7 @@ export class DashboardService {
       enrollmentByProgram,
       recentEnquiries,
       recentAdmissions,
-      academicYear: currentYear,
+      academicYear: activeYear,
     };
   }
 
