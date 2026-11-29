@@ -36,6 +36,13 @@ router.post(
   (req, res, next) => feeController.createReceipt(req, res, next)
 );
 
+// POST /api/fees/receipts/:id/send-email
+router.post(
+  '/receipts/:id/send-email',
+  authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'),
+  (req, res, next) => feeController.sendReceiptEmail(req, res, next)
+);
+
 // DELETE /api/fees/receipts/:id and /api/fees/receipt/:id
 router.delete(
   ['/receipts/:id', '/receipt/:id'],

@@ -106,8 +106,9 @@ export default function PrintReceiptPage() {
             studentName: `${stu.firstName || ''} ${stu.lastName || ''}`.trim() || 'SHAURYA NITESH RATHOD',
             gender: stu.gender || 'MALE',
             invoiceNumber: formatInvoiceNumber(r.invoice?.invoiceNumber || stu.uin),
-            fatherName: `${par.fatherFirstName || ''} ${par.fatherLastName || ''}`.trim() || 'NITESH RATHOD',
-            motherName: `${par.motherFirstName || ''} ${par.motherLastName || ''}`.trim() || 'NANDINI NITESH RATHOD',
+            fatherName: `${par.fatherFirstName || ''} ${par.fatherLastName || ''}`.trim() || par.fatherName || 'NITESH RATHOD',
+            motherName: `${par.motherFirstName || ''} ${par.motherLastName || ''}`.trim() || par.motherName || 'NANDINI NITESH RATHOD',
+            email: (par.fatherEmail || par.motherEmail || '').trim(),
             program: adm.program?.name || 'Nursery',
             batch: adm.batch?.name || 'Morning Shift',
             academicYear: adm.academicYear?.name || 'Apr 26 - May 27',
@@ -181,9 +182,33 @@ export default function PrintReceiptPage() {
         receipt={activeReceipt}
         data={activeData}
         onRefresh={() => window.location.reload()}
-        onEmail={() => {
-          const mailto = `mailto:?subject=Fee Receipt ${activeReceipt.receiptNumber}&body=Dear Parent,%0D%0A%0D%0APlease find your fee receipt details below:%0D%0AReceipt No: ${activeReceipt.receiptNumber}%0D%0AAmount: Rs. ${activeReceipt.amount}%0D%0A%0D%0AThank you,%0D%0ASK Kids Pre-School`;
-          window.open(mailto, '_blank');
+        onEmail={async () => {
+          const targetEmail = (activeData.email || '').trim();
+          const mailto = `mailto:${encodeURIComponent(targetEmail)}?subject=${encodeURIComponent(`Fee Receipt ${activeReceipt.receiptNumber}`)}&body=${encodeURIComponent(`Dear Parent,\n\nPlease find your fee receipt details below:\nReceipt No: ${activeReceipt.receiptNumber}\nAmount: Rs. ${activeReceipt.amount}\n\nThank you,\nSUNOIAKIDS Pre-School`)}`;
+          try {
+            const res = await api.post(`/fees/receipts/${activeReceipt.id}/send-email`, { email: targetEmail || undefined });
+            const result = res.data?.data;
+            if (result?.sentVia === 'smtp') {
+              return;
+            }
+            if (result?.pdfBase64) {
+              const byteChars = atob(result.pdfBase64);
+              const byteNumbers = new Array(byteChars.length);
+              for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+              const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = result.fileName || `Receipt-${activeReceipt.receiptNumber}.pdf`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+            }
+            window.open(`mailto:${encodeURIComponent(result?.email || targetEmail)}?subject=${encodeURIComponent(`Fee Receipt ${activeReceipt.receiptNumber}`)}&body=${encodeURIComponent(`Dear Parent,\n\nPlease find attached your fee receipt PDF (${activeReceipt.receiptNumber}) of Rs. ${activeReceipt.amount}.\n\nThank you,\nSUNOIAKIDS Pre-School`)}`, '_blank');
+          } catch {
+            window.open(mailto, '_blank');
+          }
         }}
       />
     </div>

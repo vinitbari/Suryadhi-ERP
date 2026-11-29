@@ -5,6 +5,7 @@
  */
 
 import api from '@/api/client';
+import { sanitizeCsvCell } from '@/lib/export';
 
 // ─── API-based Download (Primary) ──────────────────────────────────────────
 
@@ -65,15 +66,11 @@ export function downloadCSV(data: Record<string, any>[], filename: string = 'exp
   const headers = Object.keys(data[0]);
   const rows = data.map((row) =>
     headers
-      .map((h) => {
-        const val = row[h];
-        const str = val === null || val === undefined ? '' : String(val);
-        return `"${str.replace(/"/g, '""')}"`;
-      })
+      .map((h) => `"${sanitizeCsvCell(row[h])}"`)
       .join(',')
   );
 
-  const csv = [headers.join(','), ...rows].join('\n');
+  const csv = '\uFEFF' + [headers.map((h) => `"${sanitizeCsvCell(h)}"`).join(','), ...rows].join('\n');
   triggerDownload(csv, `${filename}.csv`, 'text/csv;charset=utf-8;');
 }
 

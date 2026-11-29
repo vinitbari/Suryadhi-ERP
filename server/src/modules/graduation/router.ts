@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../../config/database';
-import { authenticate, schoolScope } from '../../middleware';
+import { authenticate, authorize, schoolScope } from '../../middleware';
 
 const router = Router();
 router.use(authenticate);
@@ -37,11 +37,16 @@ router.get('/list', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // POST /api/graduation/:admissionId - Graduate a student
-router.post('/:admissionId', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:admissionId', authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const admissionId = req.params.admissionId as string;
     const { toProgramId, graduationDate, isHomebuddy } = req.body;
     const schoolId = req.user!.schoolId!;
+
+    if (!toProgramId) {
+      res.status(400).json({ success: false, error: 'toProgramId is required' });
+      return;
+    }
 
     const admission = await prisma.admission.findFirst({
       where: { id: admissionId, schoolId, deletedAt: null },
@@ -58,7 +63,7 @@ router.post('/:admissionId', async (req: Request, res: Response, next: NextFunct
           admissionId,
           fromProgramId: admission.programId,
           toProgramId,
-          graduationDate: new Date(graduationDate),
+          graduationDate: graduationDate ? new Date(graduationDate) : new Date(),
           isHomebuddy: isHomebuddy || false,
         },
       });

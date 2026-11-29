@@ -104,7 +104,7 @@ export default function Header() {
 
         {/* SUNOIAKIDS Logo Badge (styled to match EuroKids reference box) */}
         <Link to="/dashboard" className="flex items-center shrink-0">
-          <div className="bg-white px-2.5 py-1 rounded-[3px] shadow-sm flex items-center justify-center border border-white/20 select-none">
+          <div className="brand-badge-light bg-white px-2.5 py-1 rounded-[3px] shadow-sm flex items-center justify-center border border-white/20 select-none">
             <div className="flex flex-col items-center leading-none">
               <span className="font-black text-[15px] sm:text-[16px] tracking-tight leading-none text-[#1d4ed8]">
                 SŪNOIA<span className="text-[#ea580c]">KIDS</span>

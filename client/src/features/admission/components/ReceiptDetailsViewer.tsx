@@ -12,9 +12,12 @@ import {
   Search,
   FileSpreadsheet,
   FileText,
+  Eye,
+  ArrowLeft,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { showToast } from '@/lib/toast';
+import { sanitizeCsvCell } from '@/lib/export';
 
 export interface AdmissionReceiptData {
   studentName: string;
@@ -627,6 +630,7 @@ export default function ReceiptDetailsViewer({
   const [totalPages] = useState(1);
   const [searchText, setSearchText] = useState('');
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showPrintedReceipt, setShowPrintedReceipt] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const genderPrefix = (data.gender || 'MALE').toUpperCase() === 'FEMALE' ? 'Miss' : 'Master';
@@ -668,32 +672,100 @@ export default function ReceiptDetailsViewer({
 
   const handleExportCSV = () => {
     setShowExportMenu(false);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [
-        ['Receipt No', receipt.receiptNumber],
-        ['Date', dateFormatted],
-        ['Student Name', data.studentName],
-        ['Parent Name', parentName],
-        ['Invoice No', data.invoiceNumber],
-        ['Programme', data.program],
-        ['Batch', data.batch || 'Morning Shift'],
-        ['Payment Mode', receipt.paymentMode],
-        ['Total Amount', receipt.amount],
-        ['Breakdown'],
-        ...breakdownRows.map((r) => [r.label, r.amount]),
-      ]
-        .map((e) => e.join(','))
-        .join('\n');
+    const rows: (string | number)[][] = [
+      ['Receipt No', receipt.receiptNumber],
+      ['Date', dateFormatted],
+      ['Student Name', data.studentName],
+      ['Parent Name', parentName],
+      ['Invoice No', data.invoiceNumber],
+      ['Programme', data.program],
+      ['Batch', data.batch || 'Morning Shift'],
+      ['Academic Year', data.academicYear || 'Apr 26 - May 27'],
+      ['Payment Mode', receipt.paymentMode],
+      ['Total Amount', Number(receipt.amount).toFixed(2)],
+      [],
+      isSpecialReceipt
+        ? ['Particular', 'Amount Rs.']
+        : ['Fee Head', 'Installment 1', 'Installment 2', 'Total Amount'],
+      ...breakdownRows.map((r) =>
+        isSpecialReceipt
+          ? [r.label, r.total.toFixed(2)]
+          : [r.label, r.installment1.toFixed(2), r.installment2.toFixed(2), r.total.toFixed(2)]
+      ),
+    ];
 
-    const encodedUri = encodeURI(csvContent);
+    const csvString = rows
+      .map((row) => row.map((cell) => `"${sanitizeCsvCell(cell)}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Receipt-${receipt.receiptNumber}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast('Receipt exported as CSV', 'success');
+  };
+
+  const handleExportExcel = () => {
+    setShowExportMenu(false);
+    const esc = (v: unknown) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const breakdownHeaderHtml = isSpecialReceipt
+      ? '<th>Particular</th><th>Amount (Rs.)</th>'
+      : '<th>Fee Head</th><th>Installment 1</th><th>Installment 2</th><th>Total Amount</th>';
+
+    const breakdownRowsHtml = breakdownRows
+      .map((r) =>
+        isSpecialReceipt
+          ? `<tr><td>${esc(r.label)}</td><td style="text-align:right">${r.total.toFixed(2)}</td></tr>`
+          : `<tr><td>${esc(r.label)}</td><td style="text-align:right">${r.installment1.toFixed(2)}</td><td style="text-align:right">${r.installment2.toFixed(2)}</td><td style="text-align:right">${r.total.toFixed(2)}</td></tr>`
+      )
+      .join('');
+
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="utf-8" /></head>
+      <body>
+        <table border="1" cellspacing="0" cellpadding="6">
+          <tr><th colspan="2" style="background:#1e3a8a;color:#fff;font-size:14px;">Receipt Details - ${esc(receipt.receiptNumber)}</th></tr>
+          <tr><td><b>Receipt No</b></td><td>${esc(receipt.receiptNumber)}</td></tr>
+          <tr><td><b>Receipt Date</b></td><td>${esc(dateFormatted)}</td></tr>
+          <tr><td><b>Student Name</b></td><td>${esc(data.studentName)}</td></tr>
+          <tr><td><b>Parent Name</b></td><td>${esc(parentName)}</td></tr>
+          <tr><td><b>Programme</b></td><td>${esc(data.program)}</td></tr>
+          <tr><td><b>Batch</b></td><td>${esc(data.batch || 'Morning Shift')}</td></tr>
+          <tr><td><b>Invoice No</b></td><td>${esc(data.invoiceNumber)}</td></tr>
+          <tr><td><b>Academic Year</b></td><td>${esc(data.academicYear || 'Apr 26 - May 27')}</td></tr>
+          <tr><td><b>Payment Mode</b></td><td>${esc(receipt.paymentMode)}</td></tr>
+          <tr><td><b>Amount Paid</b></td><td>${Number(receipt.amount).toFixed(2)}</td></tr>
+        </table>
+        <br/>
+        <table border="1" cellspacing="0" cellpadding="6">
+          <tr style="background:#f1f5f9;">${breakdownHeaderHtml}</tr>
+          ${breakdownRowsHtml}
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Receipt-${receipt.receiptNumber}.xls`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('Receipt exported as Excel', 'success');
   };
 
   const handleFind = () => {
@@ -709,6 +781,289 @@ export default function ReceiptDetailsViewer({
     }
   };
 
+  // ── 1. Default View: Receipt Information / Details first ───────────────────
+  if (!showPrintedReceipt) {
+    const totalInst1 = breakdownRows.reduce((s, r) => s + r.installment1, 0);
+    const totalInst2 = breakdownRows.reduce((s, r) => s + r.installment2, 0);
+    const grandTotal = breakdownRows.reduce((s, r) => s + r.total, 0);
+
+    return (
+      <div
+        className={
+          isModal
+            ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 overflow-y-auto'
+            : 'w-full max-w-[960px] mx-auto py-2'
+        }
+      >
+        <div
+          className={`bg-white rounded border border-slate-300 shadow-2xl flex flex-col w-full ${
+            isModal ? 'max-w-[860px] max-h-[92vh]' : ''
+          }`}
+        >
+          {/* Header Bar */}
+          <div className="bg-[#f7f7f7] px-5 py-3 border-b border-slate-300 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-[16px] font-semibold text-slate-800">Receipt Details</h2>
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded">
+                {receipt.receiptNumber}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowPrintedReceipt(true)}
+                className="h-8 text-xs px-3 bg-[#007bff] hover:bg-[#0069d9] text-white font-medium flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>View Receipt</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleExportPDF}
+                className="h-8 text-xs px-2.5 bg-white border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+              >
+                <FileText className="w-3.5 h-3.5 text-red-600" />
+                <span>Export PDF</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleExportExcel}
+                className="h-8 text-xs px-2.5 bg-white border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export Excel</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleExportCSV}
+                className="h-8 text-xs px-2.5 bg-white border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5 text-blue-600" />
+                <span>Export CSV</span>
+              </Button>
+              {isModal && onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="h-7 w-7 rounded flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition ml-1"
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Receipt Information Body */}
+          <div className="p-6 overflow-y-auto space-y-6 text-xs text-slate-800">
+            {/* Payment & Student Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="border border-slate-200 rounded p-4 bg-slate-50/60 space-y-2.5">
+                <h3 className="text-[12px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-1.5">
+                  Payment Information
+                </h3>
+                <div className="grid grid-cols-2 gap-y-2">
+                  <span className="text-slate-500">Receipt Number</span>
+                  <span className="font-mono font-semibold text-slate-900">{receipt.receiptNumber}</span>
+
+                  <span className="text-slate-500">Receipt Date</span>
+                  <span className="font-medium">{dateFormatted}</span>
+
+                  <span className="text-slate-500">Payment Mode</span>
+                  <span className="font-medium uppercase">{receipt.paymentMode}</span>
+
+                  <span className="text-slate-500">Amount Paid</span>
+                  <span className="font-mono font-bold text-emerald-700 text-[13px]">
+                    ₹{Number(receipt.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+
+                  {receipt.bankName && (
+                    <>
+                      <span className="text-slate-500">Bank Name</span>
+                      <span className="font-medium">{receipt.bankName}</span>
+                    </>
+                  )}
+                  {receipt.chequeNumber && (
+                    <>
+                      <span className="text-slate-500">Cheque / Ref No.</span>
+                      <span className="font-mono font-medium">{receipt.chequeNumber}</span>
+                    </>
+                  )}
+                  {receipt.chequeDate && (
+                    <>
+                      <span className="text-slate-500">Cheque Date</span>
+                      <span className="font-medium">{chequeDateFormatted}</span>
+                    </>
+                  )}
+                </div>
+                <div className="pt-1.5 border-t border-slate-200 text-[11px] text-slate-600">
+                  <span className="font-semibold">Amount in Words:</span> {words}
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-4 bg-slate-50/60 space-y-2.5">
+                <h3 className="text-[12px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-1.5">
+                  Student & Invoice Details
+                </h3>
+                <div className="grid grid-cols-2 gap-y-2">
+                  <span className="text-slate-500">Student Name</span>
+                  <span className="font-semibold text-slate-900 uppercase">
+                    {genderPrefix} {data.studentName}
+                  </span>
+
+                  <span className="text-slate-500">Parent Name</span>
+                  <span className="font-medium uppercase">{parentName}</span>
+
+                  <span className="text-slate-500">Programme</span>
+                  <span className="font-medium">{data.program}</span>
+
+                  <span className="text-slate-500">Batch</span>
+                  <span className="font-medium">{data.batch || 'Morning Shift'}</span>
+
+                  <span className="text-slate-500">Invoice Number</span>
+                  <span className="font-mono font-medium text-blue-700">{data.invoiceNumber}</span>
+
+                  <span className="text-slate-500">Academic Year</span>
+                  <span className="font-medium">{data.academicYear || 'Apr 26 - May 27'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Fee Breakdown Table */}
+            <div className="border border-slate-300 rounded overflow-hidden">
+              <div className="bg-[#f7f7f7] px-4 py-2 border-b border-slate-300 font-semibold text-slate-700">
+                Fee Breakdown ({receiptTitle})
+              </div>
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  {isSpecialReceipt ? (
+                    <tr className="bg-slate-50 border-b border-slate-300">
+                      <th className="p-2.5 text-left font-semibold text-slate-700 border-r border-slate-200">
+                        Particular
+                      </th>
+                      <th className="p-2.5 text-right font-semibold text-slate-700 w-36">Amount (Rs.)</th>
+                    </tr>
+                  ) : (
+                    <tr className="bg-slate-50 border-b border-slate-300">
+                      <th className="p-2.5 text-left font-semibold text-slate-700 border-r border-slate-200">
+                        Fee Head
+                      </th>
+                      <th className="p-2.5 text-right font-semibold text-slate-700 border-r border-slate-200 w-32">
+                        Installment 1
+                      </th>
+                      <th className="p-2.5 text-right font-semibold text-slate-700 border-r border-slate-200 w-32">
+                        Installment 2
+                      </th>
+                      <th className="p-2.5 text-right font-semibold text-slate-700 w-32">Total Amount</th>
+                    </tr>
+                  )}
+                </thead>
+                <tbody>
+                  {breakdownRows.map((row, idx) =>
+                    isSpecialReceipt ? (
+                      <tr key={idx} className="border-b border-slate-200 hover:bg-slate-50">
+                        <td className="p-2.5 border-r border-slate-200">{row.label}</td>
+                        <td className="p-2.5 text-right font-mono">{row.total.toFixed(2)}</td>
+                      </tr>
+                    ) : (
+                      <tr key={idx} className="border-b border-slate-200 hover:bg-slate-50">
+                        <td className="p-2.5 border-r border-slate-200 font-medium">{row.label}</td>
+                        <td className="p-2.5 text-right font-mono border-r border-slate-200">
+                          {row.installment1 > 0 ? row.installment1.toFixed(2) : '—'}
+                        </td>
+                        <td className="p-2.5 text-right font-mono border-r border-slate-200">
+                          {row.installment2 > 0 ? row.installment2.toFixed(2) : '—'}
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-semibold">{row.total.toFixed(2)}</td>
+                      </tr>
+                    )
+                  )}
+                  {isSpecialReceipt ? (
+                    <tr className="bg-slate-50 font-bold">
+                      <td className="p-2.5 text-right border-r border-slate-200">Total Paid</td>
+                      <td className="p-2.5 text-right font-mono text-emerald-700">
+                        {Number(receipt.amount).toFixed(2)}
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr className="bg-slate-50 font-bold">
+                      <td className="p-2.5 text-right border-r border-slate-200">Total</td>
+                      <td className="p-2.5 text-right font-mono border-r border-slate-200">
+                        {totalInst1.toFixed(2)}
+                      </td>
+                      <td className="p-2.5 text-right font-mono border-r border-slate-200">
+                        {totalInst2.toFixed(2)}
+                      </td>
+                      <td className="p-2.5 text-right font-mono text-blue-700">{grandTotal.toFixed(2)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="bg-[#f7f7f7] px-5 py-3 border-t border-slate-300 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              {onEmail && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onEmail}
+                  className="h-8 text-xs px-3 bg-white border-slate-300 text-slate-700 flex items-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Send Email</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePrint}
+                className="h-8 text-xs px-3 bg-white border-slate-300 text-slate-700 flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-700" />
+                <span>Print</span>
+              </Button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowPrintedReceipt(true)}
+                className="h-8 text-xs px-4 bg-[#007bff] hover:bg-[#0069d9] text-white font-medium flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>View Receipt</span>
+              </Button>
+              {isModal && onClose && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={onClose}
+                  className="h-8 text-xs px-4 bg-[#333] hover:bg-[#222] text-white"
+                >
+                  Close
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── 2. Printed Receipt Format (Existing SSRS Viewer unchanged) ─────────────
   return (
     <div
       className={
@@ -723,7 +1078,16 @@ export default function ReceiptDetailsViewer({
       >
         {/* Top Window Title (SSRS style) */}
         <div className="bg-[#f0eee6] px-4 py-2 border-b border-[#cfccc3] flex items-center justify-between select-none">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowPrintedReceipt(false)}
+              className="px-2 py-1 rounded text-xs font-medium text-slate-700 bg-white border border-[#c8c5bc] hover:bg-[#dedcd3] flex items-center gap-1 transition"
+              title="Back to Receipt Details"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Details</span>
+            </button>
             <h2 className="text-[17px] font-semibold text-slate-800 tracking-tight">Receipt Details</h2>
           </div>
           {isModal && onClose && (
@@ -840,22 +1204,30 @@ export default function ReceiptDetailsViewer({
             </button>
 
             {showExportMenu && (
-              <div className="absolute left-0 mt-1 w-32 bg-white border border-slate-300 rounded shadow-lg py-1 z-50 text-xs">
+              <div className="absolute left-0 mt-1 w-36 bg-white border border-slate-300 rounded shadow-lg py-1 z-50 text-xs">
                 <button
                   type="button"
                   onClick={handleExportPDF}
                   className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-slate-800"
                 >
                   <FileText className="w-3.5 h-3.5 text-red-600" />
-                  <span>PDF Document</span>
+                  <span>Export PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-slate-800"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Export Excel</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleExportCSV}
                   className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-slate-800"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Excel / CSV</span>
+                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Export CSV</span>
                 </button>
               </div>
             )}
@@ -889,7 +1261,7 @@ export default function ReceiptDetailsViewer({
           {/* Printable White Sheet matching uploaded screenshot */}
           <div
             ref={sheetRef}
-            className="bg-white border border-[#777] p-6 sm:p-8 w-full max-w-[780px] shadow-md text-slate-900 font-sans text-xs leading-normal"
+            className="receipt-paper bg-white border border-[#777] p-6 sm:p-8 w-full max-w-[780px] shadow-md text-slate-900 font-sans text-xs leading-normal"
           >
             {/* Header: SK Bunny Logo Box + RECEIPT + Franchise Box */}
             <div className="flex flex-col sm:flex-row justify-between items-start gap-4">

@@ -37,35 +37,36 @@
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 210 20% 98%;
-    --card: 224 71% 6%;
-    --card-foreground: 210 20% 98%;
-    --popover: 224 71% 6%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 220 91% 54%;
+    color-scheme: dark;
+    --background: 222 25% 7%;
+    --foreground: 210 25% 96%;
+    --card: 222 22% 11%;
+    --card-foreground: 210 25% 96%;
+    --popover: 222 22% 12%;
+    --popover-foreground: 210 25% 96%;
+    --primary: 217 91% 60%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 215 28% 17%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 215 28% 17%;
-    --muted-foreground: 218 11% 65%;
-    --accent: 215 28% 17%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 63% 31%;
+    --secondary: 222 18% 16%;
+    --secondary-foreground: 210 25% 92%;
+    --muted: 222 18% 16%;
+    --muted-foreground: 215 16% 68%;
+    --accent: 222 18% 18%;
+    --accent-foreground: 210 25% 96%;
+    --destructive: 0 63% 40%;
     --destructive-foreground: 210 20% 98%;
-    --success: 142 71% 35%;
+    --success: 142 71% 38%;
     --success-foreground: 210 20% 98%;
-    --warning: 38 92% 40%;
+    --warning: 38 92% 45%;
     --warning-foreground: 210 20% 98%;
-    --info: 199 89% 38%;
+    --info: 199 89% 42%;
     --info-foreground: 210 20% 98%;
-    --border: 215 28% 17%;
-    --input: 215 28% 17%;
-    --ring: 220 91% 54%;
-    --sidebar-bg: 222 47% 8%;
-    --sidebar-foreground: 210 40% 96%;
-    --sidebar-accent: 217 33% 14%;
-    --sidebar-border: 217 33% 14%;
+    --border: 220 18% 20%;
+    --input: 220 18% 22%;
+    --ring: 217 91% 60%;
+    --sidebar-bg: 222 24% 12%;
+    --sidebar-foreground: 210 25% 94%;
+    --sidebar-accent: 220 20% 18%;
+    --sidebar-border: 220 18% 20%;
   }
 }
 
@@ -109,4 +110,39 @@
     background-size: 200% 100%;
     @apply animate-shimmer;
   }
+}
+
+/* ─── Consistent Black / Dark Theme Normalization ─────────────────────────
+   Ensures legacy hardcoded light surfaces, text, and borders across all
+   pages, modals, forms, tables, and dropdowns remain readable in dark mode
+   while keeping printable .receipt-paper documents crisp white. */
+.dark :is(input, select, textarea):not(.receipt-paper *):not(.no-dark-override) {
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--input));
+}
+
+.dark .bg-white:not(.receipt-paper):not(.receipt-paper *):not(.brand-badge-light) {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--card-foreground));
+}
+
+.dark :is(.bg-\[\#f7f7f7\], .bg-\[\#f9f9f9\], .bg-\[\#f5f5f5\], .bg-\[\#f4f4f4\], .bg-\[\#f2f2f2\], .bg-\[\#fbfbfb\], .bg-\[\#e6e6e6\], .bg-\[\#eee\], .bg-\[\#ece9d8\], .bg-\[\#e8e6df\], .bg-\[\#f0eee6\], .bg-\[\#edebe3\], .bg-slate-50, .bg-slate-100):not(.receipt-paper):not(.receipt-paper *) {
+  background-color: hsl(var(--secondary)) !important;
+  color: hsl(var(--foreground));
+}
+
+.dark :is(.text-slate-900, .text-slate-800, .text-\[\#333\], .text-black):not(.receipt-paper):not(.receipt-paper *) {
+  color: hsl(var(--foreground)) !important;
+}
+
+.dark :is(.text-slate-700, .text-slate-600, .text-slate-500):not(.receipt-paper):not(.receipt-paper *) {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dark :is(.border-slate-200, .border-slate-300, .border-\[\#ccc\], .border-\[\#b8b5ab\], .border-\[\#cfccc3\], .border-\[\#c8c5bc\]):not(.receipt-paper):not(.receipt-paper *) {
+  border-color: hsl(var(--border)) !important;
+}
+
+.dark :is(.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover, .hover\:bg-slate-200:hover):not(.receipt-paper):not(.receipt-paper *) {
+  background-color: hsl(var(--accent)) !important;
 }

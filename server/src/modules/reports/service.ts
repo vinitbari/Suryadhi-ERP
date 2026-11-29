@@ -55,22 +55,24 @@ export class ReportsService {
 
   async getPaymentDueReport(schoolId: string) {
     const invoices = await prisma.invoice.findMany({
-      where: { admission: { schoolId }, deletedAt: null },
+      where: { admission: { schoolId, deletedAt: null }, deletedAt: null },
       include: {
         admission: { include: { student: true, program: true } },
-        receipts: { where: { isCancelled: false } },
+        receipts: { where: { isCancelled: false, deletedAt: null } },
       },
     });
 
     const dueData = invoices
       .map((inv: any) => {
-        const totalPaid = inv.receipts.reduce((sum: number, r: any) => sum + Number(r.amount), 0);
-        const balance = Number(inv.netAmount) - totalPaid;
+        const netAmount = Number(inv.netAmount);
+        const rawPaid = inv.receipts.reduce((sum: number, r: any) => sum + Number(r.amount), 0);
+        const totalPaid = Math.min(rawPaid, netAmount);
+        const balance = Math.max(0, netAmount - totalPaid);
         return {
           student: inv.admission.student,
           program: inv.admission.program,
           invoiceNumber: inv.invoiceNumber,
-          totalAmount: Number(inv.netAmount),
+          totalAmount: netAmount,
           totalPaid,
           balance,
         };

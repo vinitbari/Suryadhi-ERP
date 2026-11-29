@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { studentController } from './controller';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, schoolScope } from '../../middleware';
 
 const router = Router();
 
-// Protect all routes
+// Protect all routes with authentication and tenant scoping
 router.use(authenticate);
+router.use(schoolScope);
 
 // Student Profile
 router.get('/:id', studentController.getStudentProfile);

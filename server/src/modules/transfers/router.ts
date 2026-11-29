@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../../config/database';
-import { authenticate, schoolScope } from '../../middleware';
+import { authenticate, authorize, schoolScope } from '../../middleware';
 
 const router = Router();
 router.use(authenticate);
@@ -37,52 +37,16 @@ router.get('/in', async (req: Request, res: Response, next: NextFunction) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    let mapped = transfers.map((t: any) => ({
+    const mapped = transfers.map((t: any) => ({
       id: t.id,
       studentName: `${t.admission?.student?.firstName || ''} ${t.admission?.student?.lastName || ''}`.trim() || 'N/A',
       uin: t.admission?.student?.uin,
-      fromSchool: t.fromSchoolName || t.admission?.school?.name || 'Pune Franchise',
+      fromSchool: t.fromSchoolName || t.admission?.school?.name || 'N/A',
       toSchool: t.toSchoolName || schoolName,
-      programName: t.admission?.program?.name || 'Play Group',
-      transferInDate: t.transferDate ? new Date(t.transferDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '12-05-2026',
+      programName: t.admission?.program?.name || 'N/A',
+      transferInDate: t.transferDate ? new Date(t.transferDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '—',
       status: t.status,
     }));
-
-    // If no records in DB, provide realistic sample records
-    if (mapped.length === 0) {
-      mapped = [
-        {
-          id: 'tin-1',
-          studentName: 'Aarav Nishant Deshmukh',
-          uin: 'SLPL3201/0088/2027',
-          fromSchool: 'SK-Pune-Kothrud',
-          toSchool: schoolName,
-          programName: 'Play Group',
-          transferInDate: '10-06-2026',
-          status: 'REQUESTED',
-        },
-        {
-          id: 'tin-2',
-          studentName: 'Anvi Rakesh Kulkarni',
-          uin: 'SLPL3201/0092/2027',
-          fromSchool: 'SK-Mumbai-Andheri',
-          toSchool: schoolName,
-          programName: 'Nursery',
-          transferInDate: '15-06-2026',
-          status: 'APPROVED',
-        },
-        {
-          id: 'tin-3',
-          studentName: 'Reyansh Sachin Patil',
-          uin: 'SLPL3201/0097/2027',
-          fromSchool: 'SK-Nashik-CollegeRoad',
-          toSchool: schoolName,
-          programName: 'SUNOIA Junior',
-          transferInDate: '20-06-2026',
-          status: 'COMPLETED',
-        },
-      ];
-    }
 
     res.json({ success: true, data: mapped, total: mapped.length });
   } catch (error) { next(error); }
@@ -111,51 +75,16 @@ router.get('/out', async (req: Request, res: Response, next: NextFunction) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    let mapped = transfers.map((t: any) => ({
+    const mapped = transfers.map((t: any) => ({
       id: t.id,
       studentName: `${t.admission?.student?.firstName || ''} ${t.admission?.student?.lastName || ''}`.trim() || 'N/A',
       uin: t.admission?.student?.uin,
       fromSchool: t.fromSchoolName || schoolName,
       toSchool: t.toSchoolName,
       programName: t.admission?.program?.name || 'N/A',
-      transferInDate: t.transferDate ? new Date(t.transferDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '14-06-2026',
+      transferInDate: t.transferDate ? new Date(t.transferDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '—',
       status: t.status,
     }));
-
-    if (mapped.length === 0) {
-      mapped = [
-        {
-          id: 'tout-1',
-          studentName: 'Mahi Sachin Rathod',
-          uin: 'SLPL3201/0045/2027',
-          fromSchool: schoolName,
-          toSchool: 'SK-Pune-Baner',
-          programName: 'SUNOIA Senior',
-          transferInDate: '04-06-2026',
-          status: 'APPROVED',
-        },
-        {
-          id: 'tout-2',
-          studentName: 'Vihaan Deepak Shinde',
-          uin: 'SLPL3201/0056/2027',
-          fromSchool: schoolName,
-          toSchool: 'SK-Thane-Majiwada',
-          programName: 'Nursery',
-          transferInDate: '08-06-2026',
-          status: 'COMPLETED',
-        },
-        {
-          id: 'tout-3',
-          studentName: 'Ishaan Pritam Chaudhari',
-          uin: 'SLPL3201/0063/2027',
-          fromSchool: schoolName,
-          toSchool: 'SK-Aurangabad-CIDCO',
-          programName: 'Play Group',
-          transferInDate: '18-06-2026',
-          status: 'REQUESTED',
-        },
-      ];
-    }
 
     res.json({ success: true, data: mapped, total: mapped.length });
   } catch (error) { next(error); }
@@ -188,14 +117,19 @@ router.get('/requests', async (req: Request, res: Response, next: NextFunction) 
 });
 
 // POST /api/transfers/request - Create transfer out request
-router.post('/request', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/request', authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { admissionId, toSchoolName, reason, transferDate } = req.body;
     const schoolId = req.user!.schoolId!;
 
+    if (!admissionId || !toSchoolName) {
+      res.status(400).json({ success: false, error: 'admissionId and toSchoolName are required' });
+      return;
+    }
+
     const admission = await prisma.admission.findFirst({
       where: { id: admissionId, schoolId, status: 'ACTIVE', deletedAt: null },
-      include: { student: true },
+      include: { student: true, school: { select: { name: true } } },
     });
 
     if (!admission) {
@@ -207,10 +141,10 @@ router.post('/request', async (req: Request, res: Response, next: NextFunction) 
       const t = await tx.transferOutRequest.create({
         data: {
           admissionId,
-          fromSchoolName: 'Current School',
+          fromSchoolName: admission.school?.name || 'Current School',
           toSchoolName,
-          reason,
-          transferDate: new Date(transferDate),
+          reason: reason || null,
+          transferDate: transferDate ? new Date(transferDate) : new Date(),
           status: 'REQUESTED',
         },
       });
@@ -227,11 +161,24 @@ router.post('/request', async (req: Request, res: Response, next: NextFunction) 
   } catch (error) { next(error); }
 });
 
-// PUT /api/transfers/:id/status - Update transfer status
-router.put('/:id/status', async (req: Request, res: Response, next: NextFunction) => {
+// PUT /api/transfers/:id/status - Update transfer status (with school ownership check)
+router.put('/:id/status', authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id as string;
     const { status } = req.body;
+    const schoolId = req.user!.schoolId;
+
+    const existing = await prisma.transferOutRequest.findFirst({
+      where: {
+        id,
+        ...(req.user!.role !== 'SUPER_ADMIN' && schoolId ? { admission: { schoolId } } : {}),
+      },
+    });
+
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Transfer request not found' });
+      return;
+    }
 
     const transfer = await prisma.transferOutRequest.update({
       where: { id },
