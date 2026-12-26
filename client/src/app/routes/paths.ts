@@ -7,6 +7,7 @@ export const PATHS = {
   SIGNUP: '/signup',
   DASHBOARD: '/dashboard',
   PROFILE: '/profile',
+
   MANAGE_USERS: '/manage-users',
 
   // ── Enquiry ────────────────────────────────────────────
@@ -89,6 +90,7 @@ export const PATHS = {
   OPERATIONS: {
     PROGRAM_CHANGE: '/program-change',
     PURCHASE: '/operations/purchase',
+    LOGISTICS: '/operations/logistics',
     EXCHANGE: '/operations/exchange',
     SHORTAGE_REPORT: '/shortage/report',
     SHORTAGE_DOWNLOAD: '/shortage/download',
