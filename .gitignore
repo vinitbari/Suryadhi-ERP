@@ -40,3 +40,11 @@ tmp/
 temp/
 .npm-cache/
 *.tsbuildinfo
+
+# Local handover packages & internal reports (keep out of public repo)
+CLIENT_PROJECT_STATUS_REPORT.html
+Handover_Package_Softskiller_to_Suryadhi Learning.zip
+Handover_Package_Softskiller_to_Suryadhi Learning_PVTLMT.zip
+SOFTSKILLER_SEMS_PROJECT_CASE_STUDY.html
+SOFTSKILLER_SEMS_PROJECT_CASE_STUDY.pdf
+generate_pdf.js
