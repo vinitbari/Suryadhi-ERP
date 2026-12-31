@@ -23,8 +23,35 @@ export const updateProfileSchema = z.object({
   email: z.string().email('Invalid email address'),
   phone: z.string().optional().nullable(),
   currentPassword: z.string().optional().nullable(),
-  newPassword: z.string().optional().nullable(),
-}).passthrough();
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .or(z.literal(''))
+    .optional()
+    .nullable(),
+  // Allowed extended franchise profile fields
+  schoolAddress: z.string().max(500).optional().nullable(),
+  residenceAddress: z.string().max(500).optional().nullable(),
+  panNumber: z.string().max(50).optional().nullable(),
+  aadharNumber: z.string().max(50).optional().nullable(),
+  contactNumber: z.string().max(50).optional().nullable(),
+  landlineNumber: z.string().max(50).optional().nullable(),
+  defaultPaymentMode: z.string().max(100).optional().nullable(),
+  bankAccountNumber: z.string().max(100).optional().nullable(),
+  bankAccountBeneficiaryName: z.string().max(200).optional().nullable(),
+  bankAccountType: z.string().max(50).optional().nullable(),
+  bankName: z.string().max(200).optional().nullable(),
+  ifscCode: z.string().max(50).optional().nullable(),
+  uinNumber: z.string().max(100).optional().nullable(),
+  uinName: z.string().max(200).optional().nullable(),
+  noOfClassRooms: z.string().max(50).optional().nullable(),
+  typeOfOwnership: z.string().max(100).optional().nullable(),
+  dobFranchisePartner1: z.string().max(50).optional().nullable(),
+  dobFranchisePartner2: z.string().max(50).optional().nullable(),
+  marriageAnniversary: z.string().max(50).optional().nullable(),
+  facebookId: z.string().max(200).optional().nullable(),
+  instagramId: z.string().max(200).optional().nullable(),
+});
 
 export const createUserSchema = z.object({
   username: z.string().min(3, 'Username must be at least 3 characters'),

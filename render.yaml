@@ -24,6 +24,10 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
       - key: RATE_LIMIT_MAX_REQUESTS
         value: 500
 

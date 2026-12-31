@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { showToast } from '@/lib/toast';
-import { sanitizeCsvCell } from '@/lib/export';
+import { sanitizeCsvCell, escapeHtml } from '@/lib/export';
 import { getActiveVertical } from '@/lib/brand';
 import suryadhiLogo from '@/assets/logos/suryadhi-learning.png';
 
@@ -240,10 +240,17 @@ export function getFeeBreakdown(receipt: ReceiptItem, programName?: string): Fee
 
 export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData): string {
   const genderPrefix = (data.gender || 'MALE').toUpperCase() === 'FEMALE' ? 'Miss' : 'Master';
-  const parentName = (data.motherName || data.fatherName || 'Parent').toUpperCase();
-  const dateFormatted = formatReceiptDate(r.receiptDate);
-  const chequeDateFormatted = r.chequeDate ? formatReceiptDate(r.chequeDate) : dateFormatted;
-  const words = numberToWords(r.amount);
+  const parentName = escapeHtml((data.motherName || data.fatherName || 'Parent').toUpperCase());
+  const studentName = escapeHtml((data.studentName || '').toUpperCase());
+  const academicYearLabel = escapeHtml(data.academicYear || 'Apr 26 - May 27');
+  const dateFormatted = escapeHtml(formatReceiptDate(r.receiptDate));
+  const chequeDateFormatted = escapeHtml(r.chequeDate ? formatReceiptDate(r.chequeDate) : formatReceiptDate(r.receiptDate));
+  const words = escapeHtml(numberToWords(r.amount));
+  const safeReceiptNumber = escapeHtml(r.receiptNumber);
+  const safePaymentRef = escapeHtml(r.chequeNumber || r.paymentMode);
+  const safeInvoiceNumber = escapeHtml(formatInvoiceNumber(data.invoiceNumber));
+  const safeProgram = escapeHtml(data.program);
+  const safeBatch = escapeHtml(data.batch || 'Morning Shift');
   const breakdownRows = getFeeBreakdown(r, data.program);
 
   const catLower = (r.category || '').toLowerCase();
@@ -259,7 +266,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
       .map(
         (row) => `
         <tr>
-          <td style="border:1.2px solid #333;padding:6px 10px;text-align:left;">${row.label}</td>
+          <td style="border:1.2px solid #333;padding:6px 10px;text-align:left;">${escapeHtml(row.label)}</td>
           <td style="border:1.2px solid #333;padding:6px 10px;text-align:right;font-family:monospace;">${row.total.toFixed(2)}</td>
         </tr>`
       )
@@ -269,7 +276,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
       <table>
         <thead>
           <tr>
-            <th>Fees for Academic year ${data.academicYear || 'April 2026 to March 2027'}</th>
+            <th>Fees for Academic year ${academicYearLabel}</th>
             <th style="text-align:right;width:105px;">Amount Rs.</th>
           </tr>
         </thead>
@@ -291,7 +298,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
       .map(
         (row) => `
         <tr>
-          <td style="border:1.2px solid #333;padding:6px 8px;text-align:left;font-weight:500;">${row.label}</td>
+          <td style="border:1.2px solid #333;padding:6px 8px;text-align:left;font-weight:500;">${escapeHtml(row.label)}</td>
           <td style="border:1.2px solid #333;padding:6px 8px;text-align:right;font-family:monospace;">${row.installment1 > 0 ? row.installment1.toFixed(2) : '—'}</td>
           <td style="border:1.2px solid #333;padding:6px 8px;text-align:right;font-family:monospace;">${row.installment2 > 0 ? row.installment2.toFixed(2) : '—'}</td>
           <td style="border:1.2px solid #333;padding:6px 8px;text-align:right;font-family:monospace;font-weight:600;">${row.total.toFixed(2)}</td>
@@ -303,7 +310,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
       <table>
         <thead>
           <tr style="background:#f2f2f2;">
-            <th style="border:1.2px solid #333;padding:6px 8px;text-align:left;">Fees for Academic year ${data.academicYear || 'April 2026 to March 2027'}</th>
+            <th style="border:1.2px solid #333;padding:6px 8px;text-align:left;">Fees for Academic year ${academicYearLabel}</th>
             <th style="border:1.2px solid #333;padding:6px 8px;text-align:right;width:95px;">Installment 1</th>
             <th style="border:1.2px solid #333;padding:6px 8px;text-align:right;width:95px;">Installment 2</th>
             <th style="border:1.2px solid #333;padding:6px 8px;text-align:right;width:95px;">Total Amount</th>
@@ -325,7 +332,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Receipt Details - ${r.receiptNumber}</title>
+  <title>Receipt Details - ${safeReceiptNumber}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -511,7 +518,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
           ? 'OTHER RECEIPT'
           : r.category?.toLowerCase().includes('form') || (r.notes || '').toLowerCase().includes('form')
           ? 'RECEIPT – FORM'
-          : 'RECEIPT – FEE FOR ACADEMIC YEAR APRIL 2026 TO MARCH 2027'
+          : `RECEIPT – FEE FOR ACADEMIC YEAR ${academicYearLabel.toUpperCase()}`
       }</div>
 
       <div class="franchise-box">
@@ -525,7 +532,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
     <div class="meta-row">
       <div>
         <strong>Receipt No.:</strong>
-        <span class="receipt-num-box">${r.receiptNumber}</span>
+        <span class="receipt-num-box">${safeReceiptNumber}</span>
       </div>
       <div>
         <strong>Date:</strong> &nbsp; ${dateFormatted}
@@ -540,18 +547,18 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
       <div class="line-row">
         <span>on behalf of</span>
         <span>${genderPrefix}</span>
-        <span class="fill-line">${data.studentName.toUpperCase()}</span>
+        <span class="fill-line">${studentName}</span>
       </div>
       <div class="line-row">
         <span>the sum of Rs.</span>
-        <span class="fill-box">${r.amount}</span>
+        <span class="fill-box">${escapeHtml(r.amount)}</span>
         <span>Rupees (</span>
         <span class="fill-line">${words}</span>
         <span>)</span>
       </div>
       <div class="line-row">
         <span>vide Cash / Cheque / DD / No.</span>
-        <span class="fill-box" style="min-width:90px;">${r.chequeNumber || r.paymentMode}</span>
+        <span class="fill-box" style="min-width:90px;">${safePaymentRef}</span>
         <span>dated</span>
         <span class="fill-box" style="min-width:80px;">${chequeDateFormatted}</span>
         <span>towards full/part payment of the total course fee as mentioned below</span>
@@ -567,7 +574,7 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
         <tbody>
           <tr>
             <td style="font-weight:bold;width:105px;background:#f9f9f9;">Invoice No.</td>
-            <td style="text-align:right;font-family:monospace;">${formatInvoiceNumber(data.invoiceNumber)}</td>
+            <td style="text-align:right;font-family:monospace;">${safeInvoiceNumber}</td>
           </tr>
           <tr>
             <td style="font-weight:bold;background:#f9f9f9;">Invoice Date</td>
@@ -575,11 +582,11 @@ export function buildReceiptPrintHtml(r: ReceiptItem, data: AdmissionReceiptData
           </tr>
           <tr>
             <td style="font-weight:bold;background:#f9f9f9;">Programme</td>
-            <td style="text-align:right;">${data.program}</td>
+            <td style="text-align:right;">${safeProgram}</td>
           </tr>
           <tr>
             <td style="font-weight:bold;background:#f9f9f9;">Batch</td>
-            <td style="text-align:right;">${data.batch || 'Morning Shift'}</td>
+            <td style="text-align:right;">${safeBatch}</td>
           </tr>
         </tbody>
       </table>

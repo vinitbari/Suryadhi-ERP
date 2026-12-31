@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { showToast } from '@/lib/toast';
+import { escapeHtml } from '@/lib/export';
 import { useUIStore } from '@/store';
 
 const enquiryFormSchema = z.object({
@@ -175,21 +176,21 @@ export default function CreateEnquiryPage() {
     const studentName = `${savedFormData.studentFirstName} ${savedFormData.studentLastName}`;
     const programName = programs.find((p) => p.id === savedFormData.programId)?.name || 'N/A';
     const printContent = `
-      <html><head><title>Admission Form Fee Receipt - ${generatedReceipt.receiptNumber}</title>
+      <html><head><title>Admission Form Fee Receipt - ${escapeHtml(generatedReceipt.receiptNumber)}</title>
       <style>body{font-family:Arial,sans-serif;padding:30px;color:#333}table{width:100%;border-collapse:collapse;margin-top:15px}td,th{border:1px solid #ddd;padding:10px}h2{color:#1e3a8a;margin-bottom:4px}p{margin:4px 0}</style></head>
       <body>
         <h2>SŪNOIAKIDS™ Pre-School</h2>
         <p style="font-size:12px;color:#666">Admission Form Fee Receipt (Other Receipt)</p>
         <hr style="border:none;border-top:1px solid #ddd;margin:15px 0" />
         <table>
-          <tr><td><strong>Receipt No:</strong></td><td>${generatedReceipt.receiptNumber}</td></tr>
-          <tr><td><strong>Receipt Date:</strong></td><td>${receiptDate}</td></tr>
-          <tr><td><strong>Student Name:</strong></td><td>${studentName}</td></tr>
-          <tr><td><strong>Program:</strong></td><td>${programName}</td></tr>
-          <tr><td><strong>Parent Name:</strong></td><td>${savedFormData.enquirerName}</td></tr>
-          <tr><td><strong>Parent Mobile:</strong></td><td>${savedFormData.enquirerMobile}</td></tr>
+          <tr><td><strong>Receipt No:</strong></td><td>${escapeHtml(generatedReceipt.receiptNumber)}</td></tr>
+          <tr><td><strong>Receipt Date:</strong></td><td>${escapeHtml(receiptDate)}</td></tr>
+          <tr><td><strong>Student Name:</strong></td><td>${escapeHtml(studentName)}</td></tr>
+          <tr><td><strong>Program:</strong></td><td>${escapeHtml(programName)}</td></tr>
+          <tr><td><strong>Parent Name:</strong></td><td>${escapeHtml(savedFormData.enquirerName)}</td></tr>
+          <tr><td><strong>Parent Mobile:</strong></td><td>${escapeHtml(savedFormData.enquirerMobile)}</td></tr>
           <tr><td><strong>Fee Description:</strong></td><td>Admission Form Fee (Trial Class)</td></tr>
-          <tr><td><strong>Payment Mode:</strong></td><td>${receiptPaymentMode}</td></tr>
+          <tr><td><strong>Payment Mode:</strong></td><td>${escapeHtml(receiptPaymentMode)}</td></tr>
           <tr><td><strong>Amount Paid:</strong></td><td><strong>₹${Number(formFeeAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></td></tr>
         </table>
         <br/><p style="color:#888;font-size:11px">This is an official computer-generated receipt.</p>
@@ -200,10 +201,13 @@ export default function CreateEnquiryPage() {
 
   const handleEmailReceipt = () => {
     if (!savedFormData || !generatedReceipt) return;
-    const parentEmail = savedFormData.enquirerEmail || '';
+    const parentEmail = encodeURIComponent(savedFormData.enquirerEmail || '');
     const studentName = `${savedFormData.studentFirstName} ${savedFormData.studentLastName}`;
-    const mailto = `mailto:${parentEmail}?subject=Admission Form Fee Receipt - ${generatedReceipt.receiptNumber}&body=Dear ${savedFormData.enquirerName},%0D%0A%0D%0AThank you for registering for the Trial Class!%0D%0A%0D%0APlease find the Admission Form Fee Receipt details below:%0D%0A%0D%0AStudent: ${studentName}%0D%0AReceipt No: ${generatedReceipt.receiptNumber}%0D%0ADate: ${receiptDate}%0D%0AAmount: Rs ${formFeeAmount}%0D%0APayment Mode: ${receiptPaymentMode}%0D%0A%0D%0ARegards,%0D%0ASuryadhi Learning Pvt. Ltd.`;
-    window.open(mailto, '_blank');
+    const subject = encodeURIComponent(`Admission Form Fee Receipt - ${generatedReceipt.receiptNumber}`);
+    const body = encodeURIComponent(
+      `Dear ${savedFormData.enquirerName},\n\nThank you for registering for the Trial Class!\n\nPlease find the Admission Form Fee Receipt details below:\n\nStudent: ${studentName}\nReceipt No: ${generatedReceipt.receiptNumber}\nDate: ${receiptDate}\nAmount: Rs ${formFeeAmount}\nPayment Mode: ${receiptPaymentMode}\n\nRegards,\nSuryadhi Learning Pvt. Ltd.`
+    );
+    window.open(`mailto:${parentEmail}?subject=${subject}&body=${body}`, '_blank');
   };
 
   const labelClass = 'block text-sm font-medium text-foreground/80 mb-1.5';

@@ -5,6 +5,7 @@ import prisma from '../../config/database';
 import { config } from '../../config';
 import { AppError } from '../../middleware/errorHandler';
 import { createAuditLog } from '../../utils/helpers';
+import { invalidateUserCache } from '../../middleware/auth';
 import { LoginInput, SignupInput, UpdateProfileInput, CreateUserInput, UpdateUserInput } from './schema';
 
 
@@ -155,7 +156,7 @@ export class AuthService {
       where: { token: refreshToken },
       include: {
         user: {
-          select: { id: true, role: true, schoolId: true, isActive: true },
+          select: { id: true, role: true, schoolId: true, isActive: true, deletedAt: true },
         },
       },
     });
@@ -168,7 +169,8 @@ export class AuthService {
       throw new AppError('Invalid or expired refresh token', 401, true, 'REFRESH_TOKEN_EXPIRED');
     }
 
-    if (!storedToken.user.isActive) {
+    if (!storedToken.user.isActive || storedToken.user.deletedAt) {
+      await prisma.refreshToken.delete({ where: { id: storedToken.id } });
       throw new AppError('User account is deactivated', 401);
     }
 
@@ -268,13 +270,9 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(data.password, 12);
 
-    // If no schoolId provided and role is not SUPER_ADMIN, attempt to attach to default school
-    let targetSchoolId = data.schoolId || null;
+    const targetSchoolId = data.schoolId || null;
     if (!targetSchoolId && data.role !== 'SUPER_ADMIN') {
-      const defaultSchool = await prisma.school.findFirst();
-      if (defaultSchool) {
-        targetSchoolId = defaultSchool.id;
-      }
+      throw new AppError('A valid schoolId is required for non-SUPER_ADMIN accounts', 400);
     }
 
     const user = await prisma.user.create({
@@ -378,16 +376,12 @@ export class AuthService {
       deletedAt: null,
     };
 
-    // If not SUPER_ADMIN, scope by schoolId (or default school if available)
+    // If not SUPER_ADMIN, strictly scope by assigned schoolId
     if (role !== 'SUPER_ADMIN') {
-      let targetSchoolId = schoolId;
-      if (!targetSchoolId) {
-        const defaultSchool = await prisma.school.findFirst();
-        targetSchoolId = defaultSchool?.id;
+      if (!schoolId) {
+        return [];
       }
-      if (targetSchoolId) {
-        whereClause.schoolId = targetSchoolId;
-      }
+      whereClause.schoolId = schoolId;
     }
 
     const users = await prisma.user.findMany({
@@ -447,6 +441,7 @@ export class AuthService {
       },
     });
 
+    await invalidateUserCache(userId);
     return user;
   }
 
@@ -461,6 +456,8 @@ export class AuthService {
         deletedAt: new Date(),
       },
     });
+    await prisma.refreshToken.deleteMany({ where: { userId } });
+    await invalidateUserCache(userId);
     return true;
   }
 

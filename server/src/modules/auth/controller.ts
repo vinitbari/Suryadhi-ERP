@@ -118,11 +118,17 @@ export class AuthController {
       const refreshToken = req.cookies?.refreshToken;
       await authService.logout(refreshToken, req.user?.userId);
 
-      // Clear cookies
+      // Clear cookies with matching attributes so cross-origin browsers remove them
+      const csrfClearOptions = {
+        httpOnly: false,
+        secure: isProd,
+        sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+        path: '/',
+      };
       res.clearCookie('accessToken', COOKIE_OPTIONS);
       res.clearCookie('refreshToken', COOKIE_OPTIONS);
-      res.clearCookie('csrfToken');
-      res.clearCookie('XSRF-TOKEN');
+      res.clearCookie('csrfToken', csrfClearOptions);
+      res.clearCookie('XSRF-TOKEN', csrfClearOptions);
 
       res.json({ success: true, message: 'Logged out successfully' });
     } catch (error) {

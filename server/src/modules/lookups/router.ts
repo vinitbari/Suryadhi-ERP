@@ -52,8 +52,8 @@ router.get('/academic-years', async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-// POST /api/lookups/academic-years - Create new academic year (Admin only)
-router.post('/academic-years', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
+// POST /api/lookups/academic-years - Create new academic year (SUPER_ADMIN only)
+router.post('/academic-years', authenticate, authorize('SUPER_ADMIN'), async (req, res, next) => {
   try {
     const { label, startDate, endDate, isCurrent } = req.body;
     if (!label || !startDate || !endDate) {
@@ -87,8 +87,8 @@ router.post('/academic-years', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_AD
   } catch (error) { next(error); }
 });
 
-// PUT /api/lookups/academic-years/:id - Update academic year (Admin only)
-router.put('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
+// PUT /api/lookups/academic-years/:id - Update academic year (SUPER_ADMIN only)
+router.put('/academic-years/:id', authenticate, authorize('SUPER_ADMIN'), async (req, res, next) => {
   try {
     const id = req.params.id as string;
     const { label, startDate, endDate, isCurrent } = req.body;
@@ -111,8 +111,8 @@ router.put('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL
   } catch (error) { next(error); }
 });
 
-// POST /api/lookups/academic-years/:id/set-current - Set active/current academic year (Admin only)
-router.post('/academic-years/:id/set-current', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
+// POST /api/lookups/academic-years/:id/set-current - Set active/current academic year (SUPER_ADMIN only)
+router.post('/academic-years/:id/set-current', authenticate, authorize('SUPER_ADMIN'), async (req, res, next) => {
   try {
     const id = req.params.id as string;
     await prisma.academicYear.updateMany({ data: { isCurrent: false } });
@@ -124,8 +124,8 @@ router.post('/academic-years/:id/set-current', authenticate, authorize('SUPER_AD
   } catch (error) { next(error); }
 });
 
-// DELETE /api/lookups/academic-years/:id - Delete academic year (Admin only, with safety checks)
-router.delete('/academic-years/:id', authenticate, authorize('SUPER_ADMIN', 'SCHOOL_ADMIN'), async (req, res, next) => {
+// DELETE /api/lookups/academic-years/:id - Delete academic year (SUPER_ADMIN only, with safety checks)
+router.delete('/academic-years/:id', authenticate, authorize('SUPER_ADMIN'), async (req, res, next) => {
   try {
     const id = req.params.id as string;
 

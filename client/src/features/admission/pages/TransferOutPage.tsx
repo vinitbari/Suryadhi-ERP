@@ -7,6 +7,7 @@ import { Loader2, Plus, Printer, Eye, XCircle, Search as SearchIcon } from 'luci
 import api from '@/api/client';
 import { showToast } from '@/lib/toast';
 import { getActiveVertical } from '@/lib/brand';
+import { escapeHtml } from '@/lib/export';
 
 interface TransferOutRecord {
   id: string;
@@ -110,14 +111,14 @@ export default function TransferOutPage() {
 
   const handlePrintTC = (record: TransferOutRecord) => {
     const printContent = `
-      <html><head><title>Transfer Certificate - ${record.studentName}</title>
+      <html><head><title>Transfer Certificate - ${escapeHtml(record.studentName)}</title>
       <style>body{font-family:Arial,sans-serif;padding:40px;color:#333;line-height:1.6}h1{color:#1e3a8a;text-align:center}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #ddd;padding:10px}</style></head>
       <body>
         <h1>SŪNOIAKIDS™ Pre-School</h1>
         <h3 style="text-align:center;color:#666">Official Student Transfer Certificate (TC)</h3>
         <hr/>
-        <p>This is to certify that <strong>${record.studentName}</strong> (UIN: ${record.uin || 'N/A'}) was a bonafide student of <strong>${record.fromSchool}</strong> enrolled in <strong>${record.programName}</strong>.</p>
-        <p>The student is being transferred to <strong>${record.toSchool}</strong> with effect from <strong>${record.transferInDate}</strong>.</p>
+        <p>This is to certify that <strong>${escapeHtml(record.studentName)}</strong> (UIN: ${escapeHtml(record.uin || 'N/A')}) was a bonafide student of <strong>${escapeHtml(record.fromSchool)}</strong> enrolled in <strong>${escapeHtml(record.programName)}</strong>.</p>
+        <p>The student is being transferred to <strong>${escapeHtml(record.toSchool)}</strong> with effect from <strong>${escapeHtml(record.transferInDate)}</strong>.</p>
         <p>All school dues have been cleared up to the date of leaving.</p>
         <br/><br/><br/>
         <div style="display:flex;justify-content:space-between;margin-top:50px">

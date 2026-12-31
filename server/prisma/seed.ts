@@ -196,51 +196,57 @@ async function main() {
   console.log('✅ Discount types created');
 
   // ── Users ──────────────────────────────────────────────────
-  const passwordHash = await bcrypt.hash('Admin@123', 12);
+  const seedPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedPassword || seedPassword.length < 10) {
+    console.warn('⚠️  SEED_ADMIN_PASSWORD not set (or < 10 chars). Skipping user creation in seed.');
+    console.warn('    Set SEED_ADMIN_PASSWORD in your environment to provision seed accounts.');
+  } else {
+    const passwordHash = await bcrypt.hash(seedPassword, 12);
 
-  await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: { passwordHash },
-    create: {
-      username: 'admin',
-      email: 'admin@sems.suryadhi.in',
-      passwordHash,
-      firstName: 'System',
-      lastName: 'Admin',
-      role: 'SUPER_ADMIN',
-      schoolId: school.id,
-    },
-  });
+    await prisma.user.upsert({
+      where: { username: 'admin' },
+      update: {},
+      create: {
+        username: 'admin',
+        email: 'admin@sems.suryadhi.in',
+        passwordHash,
+        firstName: 'System',
+        lastName: 'Admin',
+        role: 'SUPER_ADMIN',
+        schoolId: school.id,
+      },
+    });
 
-  await prisma.user.upsert({
-    where: { username: 'school_admin' },
-    update: {},
-    create: {
-      username: 'school_admin',
-      email: 'schooladmin@sems.suryadhi.in',
-      passwordHash,
-      firstName: 'School',
-      lastName: 'Admin',
-      role: 'SCHOOL_ADMIN',
-      schoolId: school.id,
-    },
-  });
+    await prisma.user.upsert({
+      where: { username: 'school_admin' },
+      update: {},
+      create: {
+        username: 'school_admin',
+        email: 'schooladmin@sems.suryadhi.in',
+        passwordHash,
+        firstName: 'School',
+        lastName: 'Admin',
+        role: 'SCHOOL_ADMIN',
+        schoolId: school.id,
+      },
+    });
 
-  await prisma.user.upsert({
-    where: { username: 'teacher' },
-    update: {},
-    create: {
-      username: 'teacher',
-      email: 'teacher@sems.suryadhi.in',
-      passwordHash,
-      firstName: 'Demo',
-      lastName: 'Teacher',
-      role: 'TEACHER',
-      schoolId: school.id,
-    },
-  });
+    await prisma.user.upsert({
+      where: { username: 'teacher' },
+      update: {},
+      create: {
+        username: 'teacher',
+        email: 'teacher@sems.suryadhi.in',
+        passwordHash,
+        firstName: 'Demo',
+        lastName: 'Teacher',
+        role: 'TEACHER',
+        schoolId: school.id,
+      },
+    });
 
-  console.log('✅ Users created (password: Admin@123)');
+    console.log('✅ Seed users ensured (existing passwords preserved)');
+  }
 
   // ── Core Sample Admissions & Students ─────────────────────
   const sampleStudents = [
@@ -488,10 +494,10 @@ async function main() {
   console.log('✅ Sample enquiries created');
 
   console.log('\n🎉 Seed completed successfully!');
-  console.log('\n📋 Login credentials:');
-  console.log('  Super Admin: admin / Admin@123');
-  console.log('  School Admin: school_admin / Admin@123');
-  console.log('  Teacher: teacher / Admin@123');
+  console.log('\n📋 Provisioned usernames (passwords read from SEED_ADMIN_PASSWORD, never hardcoded):');
+  console.log('  - admin (SUPER_ADMIN)');
+  console.log('  - school_admin (SCHOOL_ADMIN)');
+  console.log('  - teacher (TEACHER)');
 }
 
 main()

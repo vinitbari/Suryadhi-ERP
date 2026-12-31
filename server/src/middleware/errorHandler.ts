@@ -61,6 +61,11 @@ function getReadableMessage(err: Error | AppError): string {
     return 'A service is temporarily unavailable. Please try again.';
   }
 
+  // In production, never leak unexpected internal error messages to clients
+  if (!config.isDev) {
+    return 'An unexpected error occurred. Please try again later.';
+  }
+
   return raw;
 }
 

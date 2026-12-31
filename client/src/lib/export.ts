@@ -4,7 +4,7 @@ import suryadhiLogo from '@/assets/logos/suryadhi-learning.png';
  * Escapes a string for safe interpolation into HTML.
  * Prevents XSS when building HTML strings from user-controlled data.
  */
-function escapeHtml(value: any): string {
+export function escapeHtml(value: any): string {
   if (value === null || value === undefined) return '';
   return String(value)
     .replace(/&/g, '&amp;')

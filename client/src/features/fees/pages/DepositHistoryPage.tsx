@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { escapeHtml } from '@/lib/export';
 import { Search, Printer, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store';
 
@@ -68,9 +69,9 @@ export default function DepositHistoryPage() {
       .map(
         (r: any) => `
       <tr>
-        <td style="padding:6px 8px;border:1px solid #ddd">${r.chequeNumber || '-'}</td>
-        <td style="padding:6px 8px;border:1px solid #ddd">${r.admission?.student ? `${r.admission.student.firstName} ${r.admission.student.lastName}` : '-'}</td>
-        <td style="padding:6px 8px;border:1px solid #ddd">${r.bankName || '-'}</td>
+        <td style="padding:6px 8px;border:1px solid #ddd">${escapeHtml(r.chequeNumber || '-')}</td>
+        <td style="padding:6px 8px;border:1px solid #ddd">${escapeHtml(r.admission?.student ? `${r.admission.student.firstName} ${r.admission.student.lastName}` : '-')}</td>
+        <td style="padding:6px 8px;border:1px solid #ddd">${escapeHtml(r.bankName || '-')}</td>
         <td style="padding:6px 8px;border:1px solid #ddd;text-align:right">₹${Number(r.amount).toLocaleString('en-IN')}</td>
       </tr>`
       )
@@ -78,7 +79,7 @@ export default function DepositHistoryPage() {
 
     printWindow.document.write(`
       <!DOCTYPE html><html><head>
-        <title>Deposit Slip - ${slip.slipNumber}</title>
+        <title>Deposit Slip - ${escapeHtml(slip.slipNumber)}</title>
         <style>
           body { font-family: Arial, sans-serif; padding: 24px; color: #111; font-size: 13px; }
           h2 { margin-bottom: 2px; color: #0056b3; }
@@ -96,12 +97,12 @@ export default function DepositHistoryPage() {
         <h2>SLPL Automated Deposit Slip</h2>
         <p class="sub">Preschool Management System — Confidential</p>
         <div class="meta-grid">
-          <div><strong>Slip No:</strong> ${slip.slipNumber}</div>
-          <div><strong>Date:</strong> ${new Date(slip.depositDate).toLocaleDateString('en-IN')}</div>
-          <div><strong>Franchisee Code:</strong> ${schoolCode}</div>
-          <div><strong>Area / Location:</strong> ${schoolCity}</div>
-          <div><strong>Bank:</strong> ${slip.bankName} — ${slip.bankBranch}</div>
-          <div><strong>Total Amount:</strong> ₹${slip.totalAmount.toLocaleString('en-IN')}</div>
+          <div><strong>Slip No:</strong> ${escapeHtml(slip.slipNumber)}</div>
+          <div><strong>Date:</strong> ${escapeHtml(new Date(slip.depositDate).toLocaleDateString('en-IN'))}</div>
+          <div><strong>Franchisee Code:</strong> ${escapeHtml(schoolCode)}</div>
+          <div><strong>Area / Location:</strong> ${escapeHtml(schoolCity)}</div>
+          <div><strong>Bank:</strong> ${escapeHtml(slip.bankName)} — ${escapeHtml(slip.bankBranch)}</div>
+          <div><strong>Total Amount:</strong> ₹${Number(slip.totalAmount).toLocaleString('en-IN')}</div>
         </div>
         <table>
           <thead>
